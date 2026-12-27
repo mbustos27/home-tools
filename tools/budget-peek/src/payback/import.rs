@@ -328,15 +328,15 @@ mod tests {
         s.parse().unwrap()
     }
     fn mail(number: &str, sender: &str, date: &str) -> Value {
-        json!({ "service": "Zelle", "number": number, "sender": sender, "from": "SAM RIVERA", "amount": "62.00",
+        json!({ "service": "Zelle", "number": number, "sender": sender, "from": "SAM RIVERA", "amount": "48.00",
             "date": date, "memo": "REIMBURSE MARKET", "link": "https://mail.google.com/mail/#all/1" })
     }
     fn take(l: &mut Ledger, rows: &[Value]) -> Report {
         email(l, &json!(rows).to_string(), &Config::default(), d("2026-12-24")).unwrap()
     }
     const CHASE: &str = "Details,Posting Date,Description,Amount,Type\n\
-        CREDIT,12/03/2026,\"Zelle payment from SAM RIVERA 90000000001\",62.00,X\n\
-        DEBIT,12/20/2026,\"Zelle payment to SAM RIVERA 90000000009\",-62.00,X\n\
+        CREDIT,12/03/2026,\"Zelle payment from SAM RIVERA 90000000001\",48.00,X\n\
+        DEBIT,12/20/2026,\"Zelle payment to SAM RIVERA 90000000009\",-48.00,X\n\
         CREDIT,12/20/2026,PAYROLL,900.00,X\n";
 
     #[test]

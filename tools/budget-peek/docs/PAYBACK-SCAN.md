@@ -22,7 +22,7 @@ Daily: add `newer_than:4d`. First run or after a gap: a longer window.
 3. `(from:cash.app OR from:square.com) subject:"sent you"`
 4. `from:paypal.com subject:("sent you" OR "received")`
 
-Only the Zelle emails from Chase were checked against real ones. The snippet has the name, amount, date, transaction number
+Only the Zelle emails were checked against real ones. The snippet has the name, amount, date, transaction number
 and usually the whole memo; read the message when the memo looks cut off.
 
 ## Rows
@@ -34,7 +34,7 @@ and usually the whole memo; read the message when the memo looks cut off.
     "number": "90000000001",
     "sender": "alerts@bank.example",
     "from": "SAM RIVERA",
-    "amount": "62.00",
+    "amount": "48.00",
     "date": "2026-12-02",
     "memo": "groceries",
     "link": "https://mail.google.com/..."

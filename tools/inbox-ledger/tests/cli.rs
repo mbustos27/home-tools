@@ -48,7 +48,7 @@ fn item<'a>(l: &'a serde_json::Value, merchant: &str) -> &'a serde_json::Value {
 const BATCH: &str = r#"[
  {"source":"gmail:a1","kind":"return","merchant":"Best Buy","what":"order BBY01","amount":"$129.99","event_date":"2026-11-07","link":"https://mail.google.com/mail/#all/a1"},
  {"source":"gmail:a2","kind":"return","merchant":"Toy Corner","event_date":"2026-11-07"},
- {"source":"gmail:a3","kind":"bill","merchant":"Phone Data","amount":17.99,"event_date":"2026-11-08","deadline":"2026-11-13","link":"https://evil.example/x"},
+ {"source":"gmail:a3","kind":"bill","merchant":"Phone Data","amount":14.20,"event_date":"2026-11-08","deadline":"2026-11-13","link":"https://evil.example/x"},
  {"source":"gmail:a4","kind":"payment_failed","merchant":"Site Hosting","what":"invoice 1001","event_date":"2026-11-04"},
  {"source":"gmail:a5","kind":"return","merchant":"Target","event_date":"not a date"},
  {"source":"gmail:a6","kind":"teleport","merchant":"X","event_date":"2026-11-01"}
@@ -115,7 +115,7 @@ fn notify_tells_once_a_day_and_only_when_set_up() {
     e.ok(
         "2026-11-08",
         &["ingest", "-"],
-        Some(r#"[{"source":"n1","kind":"bill","merchant":"Phone Data","amount":17.99,"event_date":"2026-11-08","deadline":"2026-11-09"}]"#),
+        Some(r#"[{"source":"n1","kind":"bill","merchant":"Phone Data","amount":14.20,"event_date":"2026-11-08","deadline":"2026-11-09"}]"#),
     );
     let not_set_up = e.run("2026-11-08", &["notify"], None);
     assert_eq!(not_set_up.status.code(), Some(4));
@@ -151,7 +151,7 @@ fn passed_dates_stop_being_urgent_except_money_still_owed() {
     let rows = r#"[
      {"source":"p1","kind":"renewal","merchant":"Snack Club","what":"monthly","amount":16.95,"event_date":"2026-09-30","deadline":"2026-10-30"},
      {"source":"p2","kind":"trial","merchant":"Hulu","event_date":"2026-10-01","deadline":"2026-11-01"},
-     {"source":"p3","kind":"bill","merchant":"Phone Data","amount":17.99,"event_date":"2026-10-20","deadline":"2026-11-01"},
+     {"source":"p3","kind":"bill","merchant":"Phone Data","amount":14.20,"event_date":"2026-10-20","deadline":"2026-11-01"},
      {"source":"p4","kind":"return","merchant":"Best Buy","event_date":"2026-10-01"}
     ]"#;
     e.ok("2026-11-08", &["ingest", "-"], Some(rows));

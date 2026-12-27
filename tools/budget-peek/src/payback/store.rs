@@ -62,7 +62,7 @@ fn write<T: Serialize>(p: &Path, v: &T) -> Result<(), String> {
 
 pub fn load(dir: &Path) -> Result<Ledger, String> {
     let hint = |e| match dir.join("ledger.prev.json").exists() {
-        true => format!("{e}. `payback undo` goes back to the version before the last change."),
+        true => format!("{e}. `peek payback undo` goes back to the version before the last change."),
         false => e,
     };
     Ok(read(&dir.join("ledger.json")).map_err(hint)?.unwrap_or_default())

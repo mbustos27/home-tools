@@ -570,8 +570,8 @@ mod tests {
     #[test]
     fn memos_amounts_and_names() {
         for (memo, s) in [
-            ("REIMBURSE WALMART", Sort::Payback),
-            ("REIMB HARDWARE STORE THX", Sort::Payback),
+            ("REIMBURSE CORNER SHOP", Sort::Payback),
+            ("REIMB PAINT", Sort::Payback),
             ("Happy Birthday", Sort::Other),
             ("Walmart", Sort::Unsorted),
             ("", Sort::Unsorted),
@@ -582,7 +582,7 @@ mod tests {
         for bad in ["", "0", "-5", "1.234", "abc", "1e3", "99999999"] {
             assert!(cents(bad).is_err(), "{bad}");
         }
-        assert_eq!((dollars(123_456_700), dollars(6_498)), ("$1,234,567".into(), "$64.98".into()));
+        assert_eq!((dollars(123_456_700), dollars(7_135)), ("$1,234,567".into(), "$71.35".into()));
         assert!(same_person("Sam", "SAM RIVERA") && !same_person("Sam", "SAMANTHA LEE") && !same_person("", "Sam"));
     }
 }
