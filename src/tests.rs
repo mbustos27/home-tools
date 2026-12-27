@@ -107,7 +107,7 @@ fn the_readme_lists_every_tool_and_counts_them() {
     assert!(readme.contains(&format!("**{} small tools", tools.len())));
     for t in &tools {
         assert!(
-            readme.contains(&format!("#### [{}](tools/{})\n\n**{}**", t.name, t.folder, t.about)),
+            readme.contains(&format!("### [{}](tools/{})\n\n**{}**", t.name, t.folder, t.about)),
             "{} is missing or worded differently",
             t.name
         );
