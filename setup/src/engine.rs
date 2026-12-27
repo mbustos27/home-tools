@@ -286,8 +286,17 @@ fn none_running(dir: &Path, which: &[String]) -> Result<(), String> {
     }
 }
 
+/// The path as Windows itself writes it. A folder can also be named by a short name such as `HOMETO~1`, or reached through a link.
+fn full(path: &Path) -> PathBuf {
+    match (fs::canonicalize(path), path.parent(), path.file_name()) {
+        (Ok(p), ..) => PathBuf::from(p.to_string_lossy().trim_start_matches(r"\\?\")),
+        (Err(_), Some(up), Some(name)) if !up.as_os_str().is_empty() => full(up).join(name),
+        _ => path.into(),
+    }
+}
+
 fn inside(path: &Path, dir: &Path) -> bool {
-    let low = |p: &Path| p.to_string_lossy().replace('/', "\\").trim_end_matches('\\').to_lowercase();
+    let low = |p: &Path| full(p).to_string_lossy().replace('/', "\\").trim_end_matches('\\').to_lowercase();
     low(path).starts_with(&format!("{}\\", low(dir)))
 }
 
@@ -856,10 +865,10 @@ mod tests {
         assert_eq!(f.text(APP), "the setup program");
         assert!(f.has("buy-check-extension/deep/file.txt") && f.has("icons/library.ico") && !f.has(".new") && !f.has(".old"));
         let link = f.p.menu.join("Budget.lnk");
-        assert_eq!(win::shortcut_target(&link).unwrap(), f.p.dir.join(APP));
+        assert_eq!(full(&win::shortcut_target(&link).unwrap()), full(&f.p.dir.join(APP)));
         assert_eq!(
-            win::shortcut_target(&f.p.desktop.join("Launch Deck.lnk")).unwrap(),
-            f.p.dir.join("launch-deck.exe")
+            full(&win::shortcut_target(&f.p.desktop.join("Launch Deck.lnk")).unwrap()),
+            full(&f.p.dir.join("launch-deck.exe"))
         );
         assert_eq!(win::read_text(&f.p.key, "DisplayVersion").as_deref(), Some(VERSION));
         assert!(win::read_text(&f.p.run, RUN_NAME).unwrap().ends_with("launch-deck.exe\" --hidden"));
@@ -1133,6 +1142,21 @@ mod tests {
         assert_eq!(program_in("rundll"), None);
         assert!(inside(Path::new(r"C:\Home Tools\x.exe"), Path::new("c:/home tools/")));
         assert!(!inside(Path::new(r"C:\Home Tools 2\x.exe"), Path::new(r"C:\Home Tools")));
+        // Two names of one folder: here a link, on some PCs a short name.
+        let root = std::env::temp_dir().join(format!("home-tools-setup-{}-names", std::process::id()));
+        fs::create_dir_all(root.join("real")).unwrap();
+        let link = std::process::Command::new("cmd")
+            .args(["/c", "mklink", "/J"])
+            .arg(root.join("other"))
+            .arg(root.join("real"))
+            .output()
+            .unwrap();
+        assert!(link.status.success());
+        assert!(
+            inside(&root.join("other").join("gone.exe"), &root.join("real")) && inside(&root.join("real").join("x"), &root.join("other"))
+        );
+        fs::remove_dir(root.join("other")).unwrap();
+        fs::remove_dir_all(&root).unwrap();
     }
 
     #[test]

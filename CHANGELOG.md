@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.6.1
+
+- The installer recognizes its own shortcuts when Windows also knows the folder by a short name (`HOMETO~1`) or through a link. Before,
+  an update or a removal could leave old shortcuts there.
+
 ## 0.6.0
 
 - **Every tool has its own window.** Nine used to open as browser tabs. They now open in one shared kind of window, with the tool's icon,
