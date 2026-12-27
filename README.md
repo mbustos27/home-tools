@@ -25,6 +25,8 @@
 2. Choose **Install**. **Choose tools** picks only some, or another folder.
 3. Open Launch Deck, press **Alt+Space** and type a tool's name.
 
+**Want only one?** Each tool below has its own small installer, 3 to 11 MB. Install another later and it joins the first.
+
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/images/setup-dark.webp">
   <img alt="The installer: the start screen, and the house lighting up tile by tile while the tools install" src="docs/images/setup-light.webp">
@@ -43,7 +45,7 @@ something show a preview until you confirm.
   program also works without the others.
 - **Launch Deck settings you already have** are left as they are. `home-tools config` prints the blocks to add. Settings written by
   0.3.0 name programs that are now part of another tool, so replace their `[[tool]]` blocks with the printed ones.
-- **Remove it** in Windows Settings, under Installed apps. What you saved in the tools stays where it is.
+- **Remove it** in Windows Settings, under Installed apps: all the tools, or the ones you choose. What you saved in the tools stays where it is.
 - **From a script:** `home-tools-setup.exe --quiet`, with `--dir`, `--tools budget-peek,shop-hub`, `--no-startup`, `--no-start-menu`
   or `--desktop`.
 
@@ -78,6 +80,8 @@ something show a preview until you confirm.
 
 > **Use it when** you have more programs and folders than you want pinned, and would rather type three letters.
 
+**[Install Launch Deck](../../releases/latest/download/launch-deck-setup.exe)**
+
 ### [Budget](tools/budget-peek)
 
 **What is left this week, what was spent, and who owes you.** Works out what is left this week after bills and savings, shows what was spent and on what, and lists the bills that come before the next paycheck. Type a price into “If I buy this” to see what it leaves. It reads the file your bank lets you download, so it needs no bank sign-in.
@@ -87,9 +91,11 @@ something show a preview until you confirm.
 
 > **Use it when** you want one number before buying something, without giving an app your bank password.
 
+**[Install Budget](../../releases/latest/download/budget-setup.exe)**
+
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/images/payback-dark.webp">
-  <img alt="Who owes you: two people owe 151 dollars, and two payments wait for one click" src="docs/images/payback-light.webp" width="680">
+  <img alt="Who owes you: two people owe 153.60 dollars, and two payments wait for one click" src="docs/images/payback-light.webp" width="680">
 </picture>
 
 ### [Shop Hub](tools/shop-hub)
@@ -102,6 +108,8 @@ something show a preview until you confirm.
 - **Secondhand and dupes** opens Resale Search. It makes one search across Depop, Grailed, Poshmark, Mercari, Vinted and eBay, and turns a TikTok caption or screenshot into AliExpress and Temu searches.
 
 > **Use it when** you are about to order something, or have orders from several stores and want one list of what is coming and what can still go back.
+
+**[Install Shop Hub](../../releases/latest/download/shop-hub-setup.exe)**
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/images/shop-hub-dark.webp">
@@ -119,6 +127,8 @@ something show a preview until you confirm.
 
 > **Use it when** you take something on a schedule and sit at a PC most of the day.
 
+**[Install Medication Reminders](../../releases/latest/download/medication-reminders-setup.exe)**
+
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/images/medications-dark.webp">
   <img alt="Medications: three made-up medications and their next doses" src="docs/images/medications-light.webp" width="480">
@@ -132,11 +142,15 @@ something show a preview until you confirm.
 
 > **Use it when** the evening is going to scrolling instead of playing.
 
+**[Install Game Night](../../releases/latest/download/game-night-setup.exe)**
+
 ### [Lane Check](tools/lane-check)
 
 **League of Legends and Deadlock companion in one small window.** League: rune pages and summoner spells on lock-in, both teams' ranks and records in game, and player lookup. Deadlock: a hero tier list, hero pages, your profile and player search.
 
 > **Use it when** you play either game and want this information without a heavy overlay app.
+
+**[Install Lane Check](../../releases/latest/download/lane-check-setup.exe)**
 
 ### [Museum Wing](tools/museum-wing)
 
@@ -144,11 +158,15 @@ something show a preview until you confirm.
 
 > **Use it when** you have a TV on the PC and want your collection to be a place, not a list.
 
+**[Install Museum Wing](../../releases/latest/download/museum-wing-setup.exe)**
+
 ### [Card Ledger](tools/card-ledger)
 
 **Pokémon card prices by real condition, from a Collectr CSV export.** Every card starts as unchecked. Pick its real condition and its value follows, priced for the right printing. It flags likely scanner mistakes and says which pile each card belongs in: toploader, binder or box.
 
 > **Use it when** you are sorting a binder and a list that calls every card Near Mint is no help.
+
+**[Install Card Ledger](../../releases/latest/download/card-ledger-setup.exe)**
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/images/card-ledger-dark.webp">
@@ -163,11 +181,15 @@ something show a preview until you confirm.
 
 > **Use it when** you keep reference material for when there is no internet and want to know it is still intact.
 
+**[Install Library](../../releases/latest/download/library-setup.exe)**
+
 ### [Drives](tools/jbod)
 
 **Every drive's health, space and storage errors in one place.** Shows each drive's health, how full it is, what changed since the last reading and which drives dropped out, with the reason for every verdict. Read-only: it never formats, repairs or deletes.
 
 > **Use it when** you have several drives, above all in a USB dock, and something feels slow or went missing.
+
+**[Install Drives](../../releases/latest/download/drives-setup.exe)**
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/images/drives-dark.webp">
@@ -182,11 +204,15 @@ something show a preview until you confirm.
 
 > **Use it when** a drive is nearly full, or your system drive is small and a second drive has room.
 
+**[Install Space Hunter](../../releases/latest/download/space-hunter-setup.exe)**
+
 ### [Drive Flipper](tools/drive-flipper)
 
 **Tests, wipes and certifies a used drive for resale.** Reads the drive's health and every byte of its surface, wipes it with a checked overwrite, and prints a certificate for the buyer. It refuses the Windows drive and any drive you mark as protected. **A wipe cannot be undone.**
 
 > **Use it when** you are selling or giving away a drive and want proof that it works and is empty.
+
+**[Install Drive Flipper](../../releases/latest/download/drive-flipper-setup.exe)**
 
 ## Claude Code and research
 
@@ -196,6 +222,8 @@ something show a preview until you confirm.
 
 > **Use it when** you, or a research agent, want to quote what people said and link to it.
 
+**[Install Reddit Search](../../releases/latest/download/reddit-search-setup.exe)**
+
 ### [Broadcast](tools/broadcast)
 
 **Notes for every Claude Code project, a check for secrets, and usage limits.** Writes short dated notes into one marked block of Claude Code's user settings, so every project sees them at its next start. Notes can expire by themselves. Its window shows the project folders you list and which have unfinished work.
@@ -204,6 +232,8 @@ something show a preview until you confirm.
 - **Usage limits** shows what the Limit Watchdog recorded. That program, `lw`, keeps background agents going across Claude Code's usage limits and stops cleanly at a weekly one.
 
 > **Use it when** you keep telling each project the same thing, or are about to make a project public.
+
+**[Install Broadcast](../../releases/latest/download/broadcast-setup.exe)**
 
 ## Settings, keys and program names
 

@@ -114,7 +114,20 @@ jobs:
           if ($in.ExitCode -ne 0 -or $missing) { Write-Error "installing failed: $missing"; exit 1 }
           $out = Start-Process "$try/Home Tools/home-tools-app.exe" -ArgumentList uninstall, --quiet -Wait -PassThru
           if ($out.ExitCode -ne 0 -or (Test-Path "$try/Home Tools")) { Write-Error 'removing failed'; exit 1 }
-          $sums = foreach ($f in 'home-tools-setup.exe', "$name.zip") { "$((Get-FileHash $f -Algorithm SHA256).Hash.ToLower()) *$f`n" }
+          # A small installer for each tool: Budget is budget-setup.exe.
+          $tools = python -c "import tomllib; [print(t['folder'], t['name'].lower().replace(' ', '-')) for t in tomllib.load(open('tools.toml', 'rb'))['tool']]"
+          foreach ($t in $tools) {
+            $folder, $slug = $t.Split(' ')
+            $one = Start-Process target/release/home-tools-setup.exe -ArgumentList pack, "$name.zip", "$slug-setup.exe", $folder -Wait -PassThru
+            if ($one.ExitCode -ne 0) { Write-Error "no installer for $folder"; exit 1 }
+          }
+          # Two of them, one after the other, into one folder: the second joins the first.
+          foreach ($f in 'budget', 'library') {
+            $in = Start-Process "./$f-setup.exe" -ArgumentList --quiet, --try, $try -Wait -PassThru
+            if ($in.ExitCode -ne 0) { Write-Error "installing $f failed"; exit 1 }
+          }
+          if (-not ((Test-Path "$try/Home Tools/peek.exe") -and (Test-Path "$try/Home Tools/library-app.exe"))) { Write-Error 'one of the two is missing'; exit 1 }
+          $sums = foreach ($f in (Get-Item *-setup.exe).Name + "$name.zip") { "$((Get-FileHash $f -Algorithm SHA256).Hash.ToLower()) *$f`n" }
           [IO.File]::WriteAllText("$PWD/SHA256SUMS.txt", -join $sums)
           "ZIP=$name.zip" | Out-File -Append -Encoding utf8 $env:GITHUB_ENV
       - name: Record where the downloads were built
@@ -123,10 +136,10 @@ jobs:
         with:
           subject-path: |
             ${{ env.ZIP }}
-            home-tools-setup.exe
+            *-setup.exe
       - name: Publish
         shell: pwsh
         env:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ github.ref_name }}
-        run: gh release create $env:TAG --draft --title "Home Tools $($env:TAG.TrimStart('v'))" --notes "See CHANGELOG.md for what changed." home-tools-setup.exe $env:ZIP SHA256SUMS.txt
+        run: gh release create $env:TAG --draft --title "Home Tools $($env:TAG.TrimStart('v'))" --notes "See CHANGELOG.md for what changed." (Get-Item *-setup.exe).Name $env:ZIP SHA256SUMS.txt

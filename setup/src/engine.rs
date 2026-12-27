@@ -87,12 +87,22 @@ impl Choice {
 
 #[derive(Serialize, Deserialize, Debug)]
 pub struct Record {
-    pub version: String,
+    /// The version each tool came from: they can be installed one at a time.
+    pub versions: BTreeMap<String, String>,
     pub choice: Choice,
     files: Vec<String>,
     shortcuts: Vec<PathBuf>,
     /// Launch Deck's settings as setup wrote them. Changed since then, they are the person's own.
     deck_settings: Option<String>,
+}
+
+impl Record {
+    /// The oldest version among these tools. None: none of them is installed.
+    pub fn oldest(&self, tools: &[String]) -> Option<&str> {
+        let number = |v: &str| v.split('.').map(|n| n.parse().unwrap_or(0)).collect::<Vec<u32>>();
+        let had = self.versions.iter().filter(|(t, _)| tools.contains(t)).map(|(_, v)| v.as_str());
+        had.min_by_key(|v| number(v))
+    }
 }
 
 pub fn record(dir: &Path) -> Option<Record> {
@@ -115,13 +125,34 @@ pub fn payload(program: &Path) -> Option<Vec<u8>> {
     Some(out)
 }
 
-/// Puts the zip behind the program: what the release ships.
-pub fn pack(program: &Path, zip: &Path, out: &Path) -> Result<(), String> {
-    let (mut all, zip) = (alone(program)?, fs::read(zip).map_err(|e| format!("{}: {e}", zip.display()))?);
+/// Puts the zip, or one tool out of it, behind the program: what the release ships.
+pub fn pack(program: &Path, zip: &Path, out: &Path, only: Option<&str>) -> Result<(), String> {
+    let (mut all, mut zip) = (alone(program)?, fs::read(zip).map_err(|e| format!("{}: {e}", zip.display()))?);
+    if let Some(t) = only {
+        zip = one_tool(zip, t)?;
+    }
     all.extend(&zip);
     all.extend((zip.len() as u64).to_le_bytes());
     all.extend(MARK);
     fs::write(out, all).map_err(|e| format!("{}: {e}", out.display()))
+}
+
+fn one_tool(zip: Vec<u8>, tool: &str) -> Result<Vec<u8>, String> {
+    let (mut from, tools) = (Pack::read(zip)?, catalog::load());
+    let mut to = zip::ZipWriter::new(Cursor::new(vec![]));
+    let mut found = false;
+    for (rel, i, _) in from.files.clone() {
+        let own = owner(&rel, &tools) == Some(tool);
+        if own || rel == "LICENSE" {
+            let f = from.zip.by_index_raw(i).map_err(|e| e.to_string())?;
+            to.raw_copy_file(f).map_err(|e| e.to_string())?;
+            found |= own;
+        }
+    }
+    if !found {
+        return Err(format!("There is no tool named {tool} in the zip."));
+    }
+    Ok(to.finish().map_err(|e| e.to_string())?.into_inner())
 }
 
 /// The program without a zip behind it.
@@ -135,6 +166,9 @@ fn alone(program: &Path) -> Result<Vec<u8>, String> {
 
 /// The tool a packed file belongs to. None: it always comes along.
 fn owner<'a>(rel: &str, tools: &'a [Tool]) -> Option<&'a str> {
+    if let Some(t) = rel.strip_prefix("icons/").and_then(|i| i.strip_suffix(".ico")) {
+        return tools.iter().map(|x| x.folder.as_str()).find(|x| *x == t);
+    }
     let top = rel.split('/').next().unwrap_or(rel);
     let extra = |t: &Tool| {
         catalog::folders(&[&t.folder])
@@ -174,6 +208,16 @@ impl Pack {
         Ok(Pack { zip, files })
     }
 
+    /// The tools in this setup file: all of them, or one.
+    pub fn offers(&self) -> Vec<String> {
+        let sizes = self.sizes();
+        catalog::load()
+            .into_iter()
+            .map(|t| t.folder)
+            .filter(|t| sizes.contains_key(t))
+            .collect()
+    }
+
     /// Bytes on the disk for each tool, and for what always comes along ("").
     pub fn sizes(&self) -> BTreeMap<String, u64> {
         let tools = catalog::load();
@@ -185,35 +229,46 @@ impl Pack {
     }
 }
 
-/// Programs that run from the folder, by process id. This one is not counted.
-pub fn running(dir: &Path) -> Vec<(u32, String)> {
-    let me = std::process::id();
-    let found = win::programs().into_iter().filter(|(pid, p)| *pid != me && inside(p, dir));
-    found
-        .map(|(pid, p)| (pid, p.file_name().unwrap_or_default().to_string_lossy().into_owned()))
-        .collect()
+/// Programs of these tools that run from the folder, with the name to call them. This program is not counted.
+fn running(dir: &Path, which: &[String]) -> Vec<(u32, String)> {
+    let (me, tools) = (std::process::id(), catalog::load());
+    let mut out = vec![];
+    for (pid, path) in win::programs() {
+        if pid == me || !inside(&path, dir) {
+            continue;
+        }
+        let file = path.file_name().unwrap_or_default().to_string_lossy().into_owned();
+        match owner(&file.to_lowercase(), &tools).and_then(|o| tools.iter().find(|t| t.folder == o)) {
+            Some(t) if which.contains(&t.folder) => out.push((pid, t.name.clone())),
+            Some(_) => {}
+            None => out.push((pid, file)),
+        }
+    }
+    out
 }
 
-/// What to call the running programs: the tool's name, each once.
-pub fn running_names(dir: &Path) -> Vec<String> {
-    let tools = catalog::load();
-    let names: BTreeSet<String> = running(dir)
-        .into_iter()
-        .map(|(_, p)| {
-            let own = |t: &&Tool| t.programs.iter().any(|x| exe(x).eq_ignore_ascii_case(&p));
-            tools.iter().find(own).map_or(p.clone(), |t| t.name.clone())
-        })
-        .collect();
+/// What to call the running programs, each once.
+pub fn running_names(dir: &Path, which: &[String]) -> Vec<String> {
+    let names: BTreeSet<String> = running(dir, which).into_iter().map(|(_, n)| n).collect();
     names.into_iter().collect()
 }
 
-pub fn close_running(dir: &Path) -> Result<(), String> {
-    for (pid, name) in running(dir) {
-        if !win::end(pid) && running(dir).iter().any(|(p, _)| *p == pid) {
+pub fn close_running(dir: &Path, which: &[String]) -> Result<(), String> {
+    for (pid, name) in running(dir, which) {
+        if !win::end(pid) && running(dir, which).iter().any(|(p, _)| *p == pid) {
             return Err(format!("{name} did not close."));
         }
     }
     Ok(())
+}
+
+fn none_running(dir: &Path, which: &[String]) -> Result<(), String> {
+    let busy = running_names(dir, which);
+    if busy.is_empty() {
+        Ok(())
+    } else {
+        Err(format!("Close these first: {}.", busy.join(", ")))
+    }
 }
 
 fn inside(path: &Path, dir: &Path) -> bool {
@@ -332,6 +387,7 @@ pub struct Done {
     pub notes: Vec<String>,
 }
 
+/// Installs the chosen ones of the tools in `pack`. Tools it has and that are not chosen are removed; tools it does not have stay.
 /// `step` hears each tool as it is unpacked.
 pub fn install(pack: &mut Pack, me: &Path, p: &Places, c: &Choice, mut step: impl FnMut(&str)) -> Result<Done, String> {
     let tools: Vec<Tool> = catalog::load().into_iter().filter(|t| c.tools.contains(&t.folder)).collect();
@@ -339,10 +395,8 @@ pub fn install(pack: &mut Pack, me: &Path, p: &Places, c: &Choice, mut step: imp
         return Err("No tool is chosen.".into());
     }
     check_dir(&p.dir)?;
-    let busy = running_names(&p.dir);
-    if !busy.is_empty() {
-        return Err(format!("Close these first: {}.", busy.join(", ")));
-    }
+    let (offers, all) = (pack.offers(), catalog::load());
+    none_running(&p.dir, &offers)?;
     let old = record(&p.dir);
     let (new, aside) = (p.dir.join(".new"), p.dir.join(".old"));
     let clean = || {
@@ -362,7 +416,11 @@ pub fn install(pack: &mut Pack, me: &Path, p: &Places, c: &Choice, mut step: imp
             return Err(e);
         }
     };
-    let gone: Vec<String> = old.iter().flat_map(|r| &r.files).filter(|f| !files.contains(f)).cloned().collect();
+    let gone = old.iter().flat_map(|r| &r.files).filter(|f| !files.contains(f)).cloned();
+    let (stay, gone): (Vec<String>, Vec<String>) = gone.partition(|f| match owner(f, &all) {
+        Some(t) => !offers.iter().any(|o| o == t),
+        None => offers.len() < all.len(),
+    });
     let mut swap = Swap {
         dir: &p.dir,
         moved: vec![],
@@ -386,37 +444,65 @@ pub fn install(pack: &mut Pack, me: &Path, p: &Places, c: &Choice, mut step: imp
 
     // From here on the tools are in place, so a problem is a note.
     let mut notes = vec![];
-    for s in old.iter().flat_map(|r| &r.shortcuts) {
-        drop_shortcut(s, &p.dir);
+    let had = old.as_ref().map(|r| r.shortcuts.clone()).unwrap_or_default();
+    let (again, mut links): (Vec<PathBuf>, Vec<PathBuf>) = had
+        .into_iter()
+        .partition(|l| tool_of(l, &all).is_none_or(|t| offers.contains(&t.folder)));
+    for l in &again {
+        drop_shortcut(l, &p.dir);
     }
-    let shortcuts = shortcuts(p, c, &tools, &mut notes);
-    let deck = tools.iter().any(|t| t.folder == LAUNCHER);
-    let (deck_settings, deck_kept) = if deck {
-        deck_settings(p, old.as_ref(), &mut notes)
-    } else {
-        (old.as_ref().and_then(|r| r.deck_settings.clone()), false)
+    links.extend(shortcuts(p, c, &tools, &again, &mut notes));
+    let mut versions = old.as_ref().map(|r| r.versions.clone()).unwrap_or_default();
+    versions.retain(|t, _| !offers.contains(t));
+    versions.extend(tools.iter().map(|t| (t.folder.clone(), VERSION.to_string())));
+    let mut choice = Choice {
+        tools: all
+            .iter()
+            .filter(|t| versions.contains_key(&t.folder))
+            .map(|t| t.folder.clone())
+            .collect(),
+        ..c.clone()
     };
-    startup(p, deck && c.startup, &mut notes);
-    let size: u64 = files.iter().filter_map(|f| fs::metadata(p.dir.join(f)).ok()).map(|m| m.len()).sum();
-    let rec = Record {
-        version: VERSION.into(),
-        choice: Choice {
-            tools: tools.iter().map(|t| t.folder.clone()).collect(),
-            ..c.clone()
-        },
-        files,
-        shortcuts,
-        deck_settings,
+    if let Some(o) = old.as_ref().filter(|_| offers.len() < all.len()) {
+        // One more tool does not change what was chosen for the others.
+        choice = Choice {
+            tools: choice.tools,
+            ..o.choice.clone()
+        };
+    }
+    if offers.iter().any(|t| t == LAUNCHER) {
+        choice.startup = c.startup;
+        startup(p, c.startup && versions.contains_key(LAUNCHER), &mut notes);
+    }
+    let mut rec = Record {
+        versions,
+        choice,
+        files: files.into_iter().chain(stay).collect(),
+        shortcuts: links,
+        deck_settings: old.and_then(|r| r.deck_settings),
     };
+    let deck_kept = deck_settings(p, &mut rec, &mut notes);
+    save(p, &rec, &mut notes)?;
+    Ok(Done { deck_kept, notes })
+}
+
+/// Writes the list of what is installed, and the entry in Windows' own list.
+fn save(p: &Places, rec: &Record, notes: &mut Vec<String>) -> Result<(), String> {
+    let size: u64 = rec
+        .files
+        .iter()
+        .filter_map(|f| fs::metadata(p.dir.join(f)).ok())
+        .map(|m| m.len())
+        .sum();
     let file = p.dir.join(RECORD);
-    fs::write(&file, serde_json::to_vec_pretty(&rec).expect("plain data")).map_err(|e| at(e, &file))?;
+    fs::write(&file, serde_json::to_vec_pretty(rec).expect("plain data")).map_err(|e| at(e, &file))?;
     let app = p.dir.join(APP);
     let run = |what: &str| format!("\"{}\" {what}", app.display());
     let listed = win::write_key(
         &p.key,
         &[
             ("DisplayName", Value::Text("Home Tools")),
-            ("DisplayVersion", Value::Text(VERSION)),
+            ("DisplayVersion", Value::Text(rec.oldest(&rec.choice.tools).unwrap_or(VERSION))),
             ("DisplayIcon", Value::Text(&app.to_string_lossy())),
             ("Publisher", Value::Text("Home Tools")),
             ("InstallLocation", Value::Text(&p.dir.to_string_lossy())),
@@ -429,7 +515,12 @@ pub fn install(pack: &mut Pack, me: &Path, p: &Places, c: &Choice, mut step: imp
     );
     notes.extend(listed.err());
     win::icons_changed();
-    Ok(Done { deck_kept, notes })
+    Ok(())
+}
+
+/// The tool a shortcut opens: shortcuts are named after it.
+fn tool_of<'a>(link: &Path, tools: &'a [Tool]) -> Option<&'a Tool> {
+    tools.iter().find(|t| link.file_stem().is_some_and(|s| s == t.name.as_str()))
 }
 
 fn unpack(pack: &mut Pack, me: &Path, new: &Path, tools: &[Tool], step: &mut impl FnMut(&str)) -> Result<Vec<String>, String> {
@@ -474,15 +565,16 @@ fn unpack(pack: &mut Pack, me: &Path, new: &Path, tools: &[Tool], step: &mut imp
     Ok(out)
 }
 
-fn shortcuts(p: &Places, c: &Choice, tools: &[Tool], notes: &mut Vec<String>) -> Vec<PathBuf> {
+fn shortcuts(p: &Places, c: &Choice, tools: &[Tool], had: &[PathBuf], notes: &mut Vec<String>) -> Vec<PathBuf> {
     let mut want = vec![];
     for t in tools {
         let file = format!("{}.lnk", t.name);
         if c.menu {
             want.push((p.menu.join(&file), t));
         }
-        if c.desktop && (t.folder == LAUNCHER || tools.len() == 1) {
-            want.push((p.desktop.join(&file), t));
+        let on_desktop = p.desktop.join(&file);
+        if c.desktop && (t.folder == LAUNCHER || tools.len() == 1) || t.folder != LAUNCHER && tools.len() > 1 && had.contains(&on_desktop) {
+            want.push((on_desktop, t));
         }
     }
     let mut out = vec![];
@@ -519,29 +611,29 @@ fn drop_shortcut(at: &Path, dir: &Path) {
     }
 }
 
-/// Writes Launch Deck's settings when there are none, or when they are still as setup left them.
-fn deck_settings(p: &Places, old: Option<&Record>, notes: &mut Vec<String>) -> (Option<String>, bool) {
+/// Writes Launch Deck's settings when there are none, or when they are still as setup left them. True: they are someone's own.
+fn deck_settings(p: &Places, rec: &mut Record, notes: &mut Vec<String>) -> bool {
+    if !rec.versions.contains_key(LAUNCHER) {
+        return false;
+    }
     let file = p.deck.join("config.toml");
     let text = format!(
         "# Launch Deck settings, written by Home Tools setup. Every setting is explained in Launch Deck's README.\n# Setup leaves this file alone once it is changed.\nhotkey = \"Alt+Space\"\ntoday = true\n\n{}",
         catalog::launcher_blocks(&catalog::load(), &p.dir)
     );
-    let before = old.and_then(|r| r.deck_settings.clone());
     match fs::read_to_string(&file) {
-        Ok(now) if Some(&now) != before.as_ref() && now != text => return (before, true),
+        Ok(now) if Some(&now) != rec.deck_settings.as_ref() && now != text => return true,
         Err(e) if e.kind() != std::io::ErrorKind::NotFound => {
             notes.push(at(e, &file));
-            return (before, true);
+            return true;
         }
         _ => {}
     }
     match mkdir(&p.deck).and_then(|()| fs::write(&file, &text).map_err(|e| at(e, &file))) {
-        Ok(()) => (Some(text), false),
-        Err(e) => {
-            notes.push(e);
-            (before, true)
-        }
+        Ok(()) => rec.deck_settings = Some(text),
+        Err(e) => notes.push(e),
     }
+    false
 }
 
 /// The program that starts with Windows as Launch Deck, when it is not the one in this folder.
@@ -578,36 +670,45 @@ pub struct Removed {
     pub left: usize,
 }
 
-pub fn uninstall(p: &Places) -> Result<Removed, String> {
-    let rec = record(&p.dir).ok_or_else(|| format!("{} has no list of installed files, so nothing was removed.", p.dir.display()))?;
-    let busy = running_names(&p.dir);
-    if !busy.is_empty() {
-        return Err(format!("Close these first: {}.", busy.join(", ")));
+/// Removes these tools. With the last one, everything setup wrote goes.
+pub fn uninstall(p: &Places, which: &[String]) -> Result<Removed, String> {
+    let mut rec = record(&p.dir).ok_or_else(|| format!("{} has no list of installed files, so nothing was removed.", p.dir.display()))?;
+    let all = rec.choice.tools.iter().all(|t| which.contains(t));
+    none_running(&p.dir, which)?;
+    let tools = catalog::load();
+    let goes = |t: Option<&str>| t.map_or(all, |t| all || which.iter().any(|w| w == t));
+    let (drop, stay): (Vec<PathBuf>, Vec<PathBuf>) = rec
+        .shortcuts
+        .into_iter()
+        .partition(|l| goes(tool_of(l, &tools).map(|t| t.folder.as_str())));
+    for l in &drop {
+        drop_shortcut(l, &p.dir);
     }
-    for s in &rec.shortcuts {
-        drop_shortcut(s, &p.dir);
-    }
+    rec.shortcuts = stay;
     // Launch Deck and Medication Reminders can start with Windows; their own switches write these.
     for name in win::value_names(&p.run) {
-        if win::read_text(&p.run, &name)
+        let program = win::read_text(&p.run, &name)
             .and_then(|v| program_in(&v))
-            .is_some_and(|x| inside(&x, &p.dir))
-        {
+            .filter(|x| inside(x, &p.dir));
+        let file = program.and_then(|x| Some(x.file_name()?.to_string_lossy().to_lowercase()));
+        if file.is_some_and(|f| goes(owner(&f, &tools))) {
             win::delete_value(&p.run, &name);
         }
     }
     let settings = p.deck.join("config.toml");
-    if rec.deck_settings.is_some() && fs::read_to_string(&settings).ok() == rec.deck_settings {
+    if goes(Some(LAUNCHER)) && rec.deck_settings.is_some() && fs::read_to_string(&settings).ok() == rec.deck_settings {
         let _ = fs::remove_file(&settings);
+        rec.deck_settings = None;
     }
     let me = std::env::current_exe().unwrap_or_default();
-    for f in &rec.files {
+    let (files, stay): (Vec<String>, Vec<String>) = rec.files.into_iter().partition(|f| goes(owner(f, &tools)));
+    for f in &files {
         // Written by setup, but a changed file could still point elsewhere.
         if !Path::new(f).components().all(|c| matches!(c, Component::Normal(_))) {
             continue;
         }
         let file = p.dir.join(f);
-        // A running program cannot be deleted, but it can be moved: Windows clears the temporary folder later.
+        // A running program cannot be deleted, but it can be moved. A later run clears it from the temporary folder.
         if file == me {
             let to = std::env::temp_dir().join(format!("home-tools-removed-{}.exe", std::process::id()));
             if fs::rename(&me, &to).is_ok() {
@@ -619,7 +720,16 @@ pub fn uninstall(p: &Places) -> Result<Removed, String> {
             _ => {}
         }
     }
-    prune(&p.dir, &rec.files);
+    prune(&p.dir, &files);
+    if !all {
+        rec.files = stay;
+        rec.choice.tools.retain(|t| !which.contains(t));
+        rec.versions.retain(|t, _| !which.contains(t));
+        let mut notes = vec![];
+        deck_settings(p, &mut rec, &mut notes);
+        save(p, &rec, &mut notes)?;
+        return Ok(Removed { left: 0 });
+    }
     let _ = fs::remove_file(p.dir.join(RECORD));
     let left = fs::read_dir(&p.dir).map_or(0, |d| d.count());
     let _ = fs::remove_dir(&p.dir);
@@ -729,7 +839,7 @@ mod tests {
         fs::write(f.p.dir.join("buy-check-extension/mine.txt"), "mine").unwrap();
         win::write_text(&f.p.run, "Other", r"C:\Other\x.exe -s").unwrap();
         win::write_text(&f.p.run, "Meds", &format!("\"{}\" --hidden", f.p.dir.join("hs-meds.exe").display())).unwrap();
-        let r = uninstall(&f.p).unwrap();
+        let r = uninstall(&f.p, &Choice::all().tools).unwrap();
         assert_eq!(r.left, 2);
         assert_eq!(
             win::value_names(&f.p.run),
@@ -739,7 +849,7 @@ mod tests {
         assert!(f.has("notes.txt") && f.has("buy-check-extension/mine.txt") && !f.has("peek.exe") && !f.has("icons") && !f.has(RECORD));
         assert!(!link.exists() && !f.p.menu.exists() && !f.p.deck.join("config.toml").exists());
         assert_eq!(win::read_text(&f.p.key, "DisplayName"), None);
-        assert!(uninstall(&f.p).unwrap_err().contains("nothing was removed"));
+        assert!(uninstall(&f.p, &Choice::all().tools).unwrap_err().contains("nothing was removed"));
     }
 
     #[test]
@@ -809,7 +919,7 @@ mod tests {
             "{:?}",
             done.notes
         );
-        uninstall(&f.p).unwrap();
+        uninstall(&f.p, &Choice::all().tools).unwrap();
         assert_eq!(fs::read_to_string(f.p.deck.join("config.toml")).unwrap(), "hotkey = \"Ctrl+Space\"");
         assert!(theirs.exists() && win::read_text(&f.p.run, RUN_NAME).unwrap().contains("Mine"));
     }
@@ -832,12 +942,130 @@ mod tests {
         let (zip, out) = (f.root.join("a.zip"), f.root.join("out.exe"));
         fs::write(&zip, zip_of("x", None)).unwrap();
         assert!(payload(&f.me).is_none());
-        pack(&f.me, &zip, &out).unwrap();
+        pack(&f.me, &zip, &out, None).unwrap();
         assert_eq!(payload(&out).unwrap(), fs::read(&zip).unwrap());
         assert_eq!(alone(&out).unwrap(), fs::read(&f.me).unwrap());
         let p = Pack::read(payload(&out).unwrap()).unwrap();
         let s = p.sizes();
         assert_eq!(s.len(), catalog::load().len() + 1, "every tool has files of its own: {s:?}");
+    }
+
+    /// Installs from the small setup file of one tool.
+    fn add(f: &Fx, says: &str, tool: &str, c: Choice) -> Done {
+        let mut one = Pack::read(one_tool(zip_of(says, None), tool).unwrap()).unwrap();
+        assert_eq!(one.offers(), [tool]);
+        install(
+            &mut one,
+            &f.me,
+            &f.p,
+            &Choice {
+                tools: vec![tool.into()],
+                ..c
+            },
+            |_| {},
+        )
+        .unwrap()
+    }
+
+    #[test]
+    fn one_tool_installs_alone_and_the_next_one_joins_it() {
+        let f = Fx::new("one");
+        add(
+            &f,
+            "one",
+            "budget-peek",
+            Choice {
+                desktop: true,
+                ..Choice::all()
+            },
+        );
+        assert!(f.has("peek.exe") && f.has("budget-peek-tools/deep/file.txt") && f.has(APP) && f.has("LICENSE"));
+        assert!(!f.has("home-tools.exe") && !f.has("shop.exe") && f.p.desktop.join("Budget.lnk").exists());
+        assert!(
+            !f.p.deck.exists() && win::value_names(&f.p.run).is_empty(),
+            "Launch Deck is not there, so nothing is set for it"
+        );
+
+        add(&f, "two", "shop-hub", Choice::all());
+        assert_eq!(
+            (f.text("peek.exe"), f.text("shop.exe")),
+            ("one peek.exe".into(), "two shop.exe".into())
+        );
+        assert!(
+            f.has("buy-check-bg.exe") && f.has("buy-check-extension/deep/file.txt"),
+            "a tool brings its parts"
+        );
+        assert!(f.p.menu.join("Budget.lnk").exists() && f.p.desktop.join("Budget.lnk").exists() && f.p.menu.join("Shop Hub.lnk").exists());
+
+        add(&f, "two", "launch-deck", Choice::all());
+        let deck = || fs::read_to_string(f.p.deck.join("config.toml")).unwrap();
+        assert!(deck().contains("Budget") && deck().contains("Shop Hub") && !deck().contains("Card Ledger"));
+        add(
+            &f,
+            "two",
+            "card-ledger",
+            Choice {
+                startup: false,
+                ..Choice::all()
+            },
+        );
+        assert!(deck().contains("Card Ledger"), "Launch Deck lists a tool added later");
+        assert_eq!(
+            win::value_names(&f.p.run),
+            [RUN_NAME],
+            "another tool does not change how Launch Deck starts"
+        );
+        assert_eq!(
+            record(&f.p.dir).unwrap().choice.tools,
+            ["launch-deck", "budget-peek", "shop-hub", "card-ledger"]
+        );
+
+        // The big one takes over: what it is not asked for goes, and Budget keeps its place on the desktop.
+        f.install("three", &only(&["budget-peek", "library"])).unwrap();
+        assert!(f.text("peek.exe").starts_with("three") && !f.has("shop.exe") && !f.has("launch-deck.exe") && f.has("home-tools.exe"));
+        assert!(f.p.desktop.join("Budget.lnk").exists() && !f.p.menu.join("Shop Hub.lnk").exists());
+        assert_eq!(uninstall(&f.p, &Choice::all().tools).unwrap().left, 0);
+        assert!(!f.p.dir.exists() && !f.p.menu.exists() && !f.p.desktop.join("Budget.lnk").exists());
+    }
+
+    #[test]
+    fn one_tool_can_be_removed_and_the_rest_stay() {
+        let f = Fx::new("remove-one");
+        f.install("one", &Choice::all()).unwrap();
+        uninstall(&f.p, &["shop-hub".to_string()]).unwrap();
+        assert!(!f.has("shop.exe") && !f.has("buy-check-bg.exe") && !f.has("buy-check-extension") && !f.has("icons/shop-hub.ico"));
+        assert!(
+            f.has("peek.exe")
+                && f.has(APP)
+                && f.has("LICENSE")
+                && f.p.menu.join("Budget.lnk").exists()
+                && !f.p.menu.join("Shop Hub.lnk").exists()
+        );
+        assert!(!fs::read_to_string(f.p.deck.join("config.toml")).unwrap().contains("Shop Hub"));
+        assert_eq!(win::value_names(&f.p.run), [RUN_NAME]);
+        uninstall(&f.p, &["launch-deck".to_string()]).unwrap();
+        assert!(win::value_names(&f.p.run).is_empty() && !f.p.deck.join("config.toml").exists() && f.has("peek.exe"));
+        let rest = record(&f.p.dir).unwrap().choice.tools;
+        assert_eq!(rest.len(), 12);
+        uninstall(&f.p, &rest).unwrap();
+        assert!(!f.p.dir.exists() && win::read_text(&f.p.key, "DisplayName").is_none());
+    }
+
+    #[test]
+    fn the_oldest_version_among_some_tools() {
+        let versions = [("budget-peek", "0.10.0"), ("library", "0.9.2")]
+            .map(|(t, v)| (t.to_string(), v.to_string()))
+            .into();
+        let r = Record {
+            versions,
+            choice: Choice::all(),
+            files: vec![],
+            shortcuts: vec![],
+            deck_settings: None,
+        };
+        assert_eq!(r.oldest(&Choice::all().tools), Some("0.9.2"));
+        assert_eq!(r.oldest(&["budget-peek".into()]), Some("0.10.0"));
+        assert_eq!(r.oldest(&["jbod".into()]), None);
     }
 
     #[test]

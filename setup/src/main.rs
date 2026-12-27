@@ -29,7 +29,7 @@ const HELP: &str = "home-tools-setup.exe               install or update in a wi
 
 home-tools-app.exe                 the installed copy
   open NAME                        open a tool
-  uninstall [--quiet]              remove the tools; their data stays";
+  uninstall [--quiet] [--tools ..] remove the tools; their data stays";
 
 enum Msg {
     Page(String),
@@ -51,6 +51,13 @@ struct Args(Vec<String>);
 impl Args {
     fn has(&self, name: &str) -> bool {
         self.0.iter().any(|a| a == name)
+    }
+    /// The tools named with --tools.
+    fn tools(&self) -> Result<Option<Vec<String>>, String> {
+        let Some(list) = self.after("--tools") else { return Ok(None) };
+        let list: Vec<String> = list.split(',').map(|s| s.trim().to_string()).collect();
+        list.iter().try_for_each(|t| open::find(t).map(|_| ()))?;
+        Ok(Some(list))
     }
     fn after(&self, name: &str) -> Option<&str> {
         self.0
@@ -113,10 +120,11 @@ fn run(args: &Args, quiet: bool) -> Result<(), String> {
             return Ok(());
         }
         "pack" => {
-            let [_, zip, out] = &args.0[..] else {
-                return Err("pack ZIP OUT".into());
+            return match &args.0[..] {
+                [_, zip, out] => engine::pack(&me, Path::new(zip), Path::new(out), None),
+                [_, zip, out, tool] => engine::pack(&me, Path::new(zip), Path::new(out), Some(tool)),
+                _ => Err("pack ZIP OUT [NAME]".into()),
             };
-            return engine::pack(&me, Path::new(zip), Path::new(out));
         }
         "open" => return open_tool(args.0.get(1).map_or("", |s| s), &here),
         _ => {}
@@ -135,18 +143,25 @@ fn run(args: &Args, quiet: bool) -> Result<(), String> {
             };
         }
         if quiet || first == "uninstall" && !win_can_open() {
-            return engine::uninstall(&p).map(|_| ());
+            let had = engine::record(&p.dir).map(|r| r.choice.tools).unwrap_or_default();
+            return engine::uninstall(&p, &args.tools()?.unwrap_or(had)).map(|_| ());
         }
         return window(Job::Uninstall, p, me);
     }
     if let Some(d) = args.after("--dir") {
         p.dir = std::path::absolute(d).map_err(|e| e.to_string())?;
     }
-    let mut c = engine::record(&p.dir).map_or_else(Choice::all, |r| r.choice);
-    if let Some(t) = args.after("--tools") {
-        c.tools = t.split(',').map(|s| s.trim().to_string()).collect();
-        if let Some(wrong) = c.tools.iter().find(|t| open::find(t).is_err()) {
-            return Err(format!("There is no tool named {wrong}."));
+    let offers = pack.as_ref().map(|p| p.offers()).unwrap_or_default();
+    let old = engine::record(&p.dir).map(|r| r.choice);
+    let mut c = old.unwrap_or_else(Choice::all);
+    c.tools.retain(|t| offers.contains(t));
+    if offers.len() == 1 || c.tools.is_empty() {
+        c.tools = offers.clone();
+    }
+    if let Some(t) = args.tools()? {
+        c.tools = t;
+        if let Some(other) = c.tools.iter().find(|t| !offers.contains(t)) {
+            return Err(format!("{other} is not in this setup file."));
         }
     }
     c.menu &= !args.has("--no-start-menu");
@@ -197,25 +212,46 @@ fn start_state(job: &Job, p: &Places) -> Value {
         "drives" => "Drives",
         _ => "Claude and research",
     };
-    let (sizes, choice) = match job {
-        Job::Setup(Some(pack), c) => (pack.sizes(), c.clone()),
-        _ => (Default::default(), Choice::all()),
+    let old = engine::record(&p.dir);
+    let had = old.as_ref().map(|r| r.choice.tools.clone()).unwrap_or_default();
+    // The tools this window is about: those in the setup file, or the installed ones when removing.
+    let (sizes, choice, offers) = match job {
+        Job::Setup(Some(pack), c) => (pack.sizes(), c.clone(), pack.offers()),
+        _ => (
+            Default::default(),
+            Choice {
+                tools: had.clone(),
+                ..Choice::all()
+            },
+            had,
+        ),
     };
     let tools: Vec<Value> = catalog::load()
         .iter()
-        .map(|t| json!({ "id": t.folder, "name": t.name, "about": t.about, "group": names(&t.group), "bytes": sizes.get(&t.folder), "on": choice.tools.contains(&t.folder) }))
+        .map(|t| json!({ "id": t.folder, "name": t.name, "about": t.about, "group": names(&t.group), "bytes": sizes.get(&t.folder), "offer": offers.contains(&t.folder), "on": choice.tools.contains(&t.folder) }))
         .collect();
-    let old = engine::record(&p.dir);
-    json!({
+    let mut state = json!({
         "screen": match job { Job::Setup(..) => "welcome", Job::Uninstall => "remove", Job::Opening(_) => "opening" },
         "opening": if let Job::Opening(n) = job { n } else { "" },
         "version": engine::VERSION,
-        "old": old.as_ref().map(|r| &r.version),
-        "installed": old.map(|r| r.choice.tools),
-        "dir": p.dir,
         "tools": tools,
         "base": sizes.get(""),
         "menu": choice.menu, "desktop": choice.desktop, "startup": choice.startup,
+    });
+    state
+        .as_object_mut()
+        .expect("made above")
+        .extend(there(p, &offers).as_object().cloned().unwrap_or_default());
+    state
+}
+
+/// What is in the install folder already. `old` is the version of the tools this window is about.
+fn there(p: &Places, offers: &[String]) -> Value {
+    let rec = engine::record(&p.dir);
+    json!({
+        "dir": p.dir,
+        "old": rec.as_ref().and_then(|r| r.oldest(offers)),
+        "installed": rec.map(|r| r.choice.tools),
         "otherStartup": engine::other_startup(p),
     })
 }
@@ -225,6 +261,8 @@ struct App {
     me: PathBuf,
     p: Places,
     pack: Option<Box<Pack>>,
+    /// The tools in the setup file.
+    offers: Vec<String>,
     proxy: EventLoopProxy<Msg>,
     /// Files are being moved: the window stays open.
     busy: bool,
@@ -275,7 +313,9 @@ fn window(job: Job, p: Places, me: PathBuf) -> Result<(), String> {
         let px = proxy.clone();
         std::thread::spawn(move || px.send_event(Msg::Opened(rx.recv().unwrap_or(Ok(())))));
     }
+    let offers = pack.as_ref().map(|p| p.offers()).unwrap_or_default();
     let mut app = App {
+        offers,
         window,
         me,
         p,
@@ -340,19 +380,15 @@ impl App {
             "min" => self.window.set_minimized(true),
             "quit" if !self.busy => return Some(json!({ "quit": true })),
             "pick" => {
-                let dir = engine::settle(&win::pick_folder(self.window.hwnd(), &self.p.dir)?);
-                self.p.dir = dir;
-                let old = engine::record(&self.p.dir);
-                return Some(
-                    json!({ "dir": self.p.dir, "old": old.as_ref().map(|r| &r.version), "installed": old.map(|r| r.choice.tools) }),
-                );
+                self.p.dir = engine::settle(&win::pick_folder(self.window.hwnd(), &self.p.dir)?);
+                return Some(there(&self.p, &self.offers));
             }
             "install" if !self.busy => {
                 let c: Choice = match serde_json::from_value(v["choice"].clone()) {
                     Ok(c) => c,
                     Err(e) => return failed(e.to_string()),
                 };
-                if let Some(ask) = self.ask_to_close(v) {
+                if let Some(ask) = self.ask_to_close(v, &self.offers) {
                     return Some(ask);
                 }
                 let mut pack = self.pack.take()?;
@@ -371,10 +407,14 @@ impl App {
                 });
             }
             "uninstall" if !self.busy => {
-                if let Some(ask) = self.ask_to_close(v) {
+                let which: Vec<String> = serde_json::from_value(v["tools"].clone()).unwrap_or_default();
+                if which.is_empty() {
+                    return failed("No tool is chosen.".into());
+                }
+                if let Some(ask) = self.ask_to_close(v, &which) {
                     return Some(ask);
                 }
-                return match engine::uninstall(&self.p) {
+                return match engine::uninstall(&self.p, &which) {
                     Ok(r) => Some(json!({ "screen": "removed", "left": r.left })),
                     Err(e) => failed(e),
                 };
@@ -385,6 +425,12 @@ impl App {
                     "menu" => self.p.menu.clone(),
                     _ => self.p.dir.clone(),
                 };
+                if let Some(tool) = v["tool"].as_str() {
+                    let started = std::process::Command::new(self.p.dir.join(engine::APP))
+                        .args(["open", tool])
+                        .spawn();
+                    return started.map_or_else(|e| failed(e.to_string()), |_| Some(json!({ "quit": true })));
+                }
                 if let Err(e) = win::open(&at.to_string_lossy()) {
                     return failed(e);
                 }
@@ -398,13 +444,13 @@ impl App {
     }
 
     /// Asks first when tools run from the folder. With `close` in the message they are closed.
-    fn ask_to_close(&self, v: &Value) -> Option<Value> {
+    fn ask_to_close(&self, v: &Value, which: &[String]) -> Option<Value> {
         if v["close"] == true
-            && let Err(e) = engine::close_running(&self.p.dir)
+            && let Err(e) = engine::close_running(&self.p.dir, which)
         {
             return Some(json!({ "screen": "failed", "why": e }));
         }
-        let names = engine::running_names(&self.p.dir);
+        let names = engine::running_names(&self.p.dir, which);
         (!names.is_empty()).then(|| json!({ "screen": "busy", "running": names, "then": v["do"] }))
     }
 }

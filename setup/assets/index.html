@@ -104,24 +104,27 @@ kbd { display: inline-block; font: 600 17px system-ui, "Segoe UI", sans-serif; b
 <section id="welcome" class="mid" hidden>
   <h1 tabindex="-1" id="w-h">Home Tools</h1>
   <p id="w-what" class="muted"></p>
+  <label class="start" id="w-desk"><input type="checkbox" id="desktop-1"> <span>Put it on the desktop too</span></label>
   <label class="start" id="w-start"><input type="checkbox" id="startup-1"> <span>Start Launch Deck with Windows, so Alt+Space opens your tools</span></label>
-  <div class="row"><button type="button" class="btn" id="choose">Choose tools</button><button type="button" class="btn go" id="install">Install</button></div>
+  <div class="row"><button type="button" class="btn" id="choose"></button><button type="button" class="btn go" id="install">Install</button></div>
   <p class="foot small muted"><span id="w-size"></span><br><span class="path" id="w-dir"></span></p>
 </section>
 
 <section id="list" class="list" hidden>
-  <h1 tabindex="-1">Choose tools</h1>
+  <h1 tabindex="-1" id="l-h"></h1>
   <div class="scroll">
     <div id="groups"></div>
-    <h2>Options</h2>
+    <div id="l-more">
+    <h2 id="l-opts">Options</h2>
     <div class="opts">
-      <label><input type="checkbox" id="menu"> Put the tools in the Start menu</label>
+      <label><input type="checkbox" id="menu"> <span id="menu-t"></span></label>
       <label><input type="checkbox" id="desktop"> <span id="desktop-t">Put Launch Deck on the desktop</span></label>
       <label id="l-start"><input type="checkbox" id="startup-2"> Start Launch Deck with Windows</label>
       <p class="small muted" id="other" hidden></p>
     </div>
     <h2>Folder</h2>
     <p><span class="path" id="l-dir"></span> <button type="button" class="link" id="pick">Change</button></p>
+    </div>
   </div>
   <div class="bar"><span class="small muted" id="count" role="status"></span><div class="row"><button type="button" class="btn" id="all"></button><button type="button" class="btn" id="back">Back</button><button type="button" class="btn go" id="install-2">Install</button></div></div>
 </section>
@@ -154,14 +157,14 @@ kbd { display: inline-block; font: 600 17px system-ui, "Segoe UI", sans-serif; b
 </section>
 
 <section id="remove" class="mid" hidden>
-  <h1 tabindex="-1">Remove Home Tools?</h1>
-  <p class="muted">The programs and their shortcuts are removed. What you saved in the tools stays on this computer.</p>
+  <h1 tabindex="-1" id="r-h"></h1>
+  <p class="muted" id="r-what">The programs and their shortcuts are removed. What you saved in the tools stays on this computer.</p>
   <p class="path muted" id="r-dir" style="margin-top:12px"></p>
-  <div class="row"><button type="button" class="btn" id="r-keep">Keep</button><button type="button" class="btn go" id="r-go">Remove</button></div>
+  <div class="row"><button type="button" class="btn" id="r-keep">Keep</button><button type="button" class="btn" id="r-choose">Choose tools</button><button type="button" class="btn go" id="r-go">Remove</button></div>
 </section>
 
 <section id="removed" class="mid" hidden>
-  <h1 tabindex="-1">Home Tools is removed</h1>
+  <h1 tabindex="-1" id="v-h"></h1>
   <p class="muted" id="v-what"></p>
   <div class="row"><button type="button" class="btn go" id="v-close">Close</button></div>
 </section>
@@ -197,6 +200,12 @@ const door = (off) => document.querySelectorAll(".door, .knob").forEach((d) => d
 
 const chosen = () => s.tools.filter((t) => t.on);
 const deck = () => s.tools[0].on;
+/** This setup file is for one tool. */
+const single = () => s.screen === "welcome" && s.offers === 1;
+const removing = () => s.screen === "remove";
+/** Installed before, and not touched by this setup file. */
+const has = (t) => !t.offer && (s.installed || []).includes(t.id);
+const all = () => s.tools.filter((t) => t.offer).length;
 function size() {
   const b = chosen().reduce((n, t) => n + (t.bytes || 0), s.base || 0);
   return Math.max(1, Math.round(b / 1e6)) + " MB";
@@ -207,12 +216,13 @@ function newer(a, b) {
 }
 const verb = () => !s.old ? "Install" : newer(s.version, s.old) > 0 ? "Update" : "Install again";
 
+/** "on": chosen and installed tiles in color. "work": only those already there. "off": all gray. "lit": on, with light around it. */
 function house(px, state) {
   $("house").style.height = px + "px";
   $("house").hidden = !px;
   $("house").classList.toggle("lit", state === "lit");
-  tiles.forEach((_, i) => tile(i).setAttribute("class", "t" + (state === "off" || state !== "all" && !s.tools[i].on ? " off" : "")));
-  door(state === "off");
+  tiles.forEach((_, i) => tile(i).setAttribute("class", "t" + (state === "off" || !has(s.tools[i]) && (state === "work" || !s.tools[i].on) ? " off" : "")));
+  door(state === "off" || state === "work");
 }
 
 function go(name) {
@@ -227,19 +237,27 @@ function draw() {
   const n = chosen().length;
   if (screen === "welcome") {
     house(212, "on");
-    $("w-h").textContent = s.old ? "Home Tools " + s.version : "Home Tools";
-    $("w-what").textContent = !s.old ? one(n, "small tool", "small tools") + " for this computer. No account, and your data stays here."
+    const what = single() ? chosen()[0].name : "Home Tools", joins = s.tools.filter(has).length;
+    $("w-h").textContent = s.old ? what + " " + s.version : what;
+    $("w-what").textContent = !s.old && single() ? chosen()[0].about : !s.old ? one(n, "small tool", "small tools") + " for this computer. No account, and your data stays here."
       : newer(s.version, s.old) > 0 ? "Version " + s.old + " is installed. An update keeps your data and settings."
       : newer(s.version, s.old) < 0 ? "Version " + s.old + ", which is newer, is installed."
-      : "This version is installed. Installing again repairs it or changes the tools.";
+      : "This version is installed. Installing again repairs it" + (single() ? "." : " or changes the tools.");
+    $("choose").textContent = single() ? "Options" : "Choose tools";
+    $("w-desk").hidden = !single() || !!s.old;
     $("w-start").hidden = !deck() || !!s.otherStartup || !!s.old;
-    $("w-size").textContent = one(n, "tool", "tools") + ", " + size() + ". No administrator rights needed.";
+    $("w-size").textContent = (single() ? "" : one(n, "tool", "tools") + ", ") + size() + ". No administrator rights needed." + (single() && joins ? " Joins the " + one(joins, "tool", "tools") + " you have." : "");
     $("w-dir").textContent = s.dir;
   }
   if (screen === "list") {
     house(0, "on");
-    $("count").textContent = n + " of " + s.tools.length + " tools, " + size();
-    $("all").textContent = n === s.tools.length ? "None" : "All";
+    $("l-h").textContent = removing() ? "Remove which tools?" : single() ? "Options" : "Choose tools";
+    $("groups").hidden = $("l-opts").hidden = single();
+    $("l-more").hidden = removing();
+    $("menu-t").textContent = single() ? "Put it in the Start menu" : "Put the tools in the Start menu";
+    $("count").textContent = single() ? size() : n + " of " + one(all(), "tool", "tools") + (removing() ? "" : ", " + size());
+    $("all").textContent = n === all() ? "None" : "All";
+    $("all").hidden = single();
     $("l-dir").textContent = s.dir;
     $("l-start").hidden = !deck() || !!s.otherStartup;
     $("other").hidden = !s.otherStartup || !deck();
@@ -248,10 +266,16 @@ function draw() {
     $("desktop").closest("label").hidden = !deck() && n !== 1;
     for (const c of $("groups").querySelectorAll("input")) c.checked = s.tools[c.value].on;
   }
-  for (const id of ["install", "install-2"]) { $(id).textContent = verb(); $(id).disabled = !n; }
+  if (screen === "remove") {
+    house(190, "on");
+    $("r-h").textContent = "Remove " + (n === all() && n > 1 ? "Home Tools" : n === 1 ? chosen()[0].name : one(n, "tool", "tools")) + "?";
+    $("r-dir").textContent = s.dir;
+    $("r-choose").hidden = all() < 2;
+  }
+  for (const id of ["install", "install-2"]) { $(id).textContent = removing() ? "Next" : verb(); $(id).disabled = !n; }
   for (const id of ["startup-1", "startup-2"]) $(id).checked = s.startup;
   $("menu").checked = s.menu;
-  $("desktop").checked = s.desktop;
+  $("desktop").checked = $("desktop-1").checked = s.desktop;
 }
 
 function icon(i) {
@@ -266,6 +290,7 @@ const icons = (names) => s.tools.flatMap((t, i) => names.includes(t.name) ? [ico
 function groups() {
   let box, group;
   s.tools.forEach((t, i) => {
+    if (!t.offer) return;
     if (t.group !== group) {
       group = t.group;
       const h = document.createElement("h2");
@@ -292,8 +317,11 @@ function install(close = false) {
   go("working");
   $("k-h").textContent = s.old && newer(s.version, s.old) > 0 ? "Updating" : "Installing";
   $("k-now").textContent = "Unpacking";
-  house(236, "off");
+  house(236, "work");
   wait();
+}
+function remove(close = false) {
+  send("uninstall", { close, tools: chosen().map((t) => t.id) });
 }
 /** The next tile breathes until its tool is there. */
 function wait() {
@@ -320,31 +348,33 @@ function light() {
 function soon() { if (!timer) timer = setTimeout(light, 0); }
 
 function done(v) {
-  const was = s.old;
+  const was = s.old, only = chosen().length === 1 && !deck() ? chosen()[0] : null, started = (s.installed || []).includes("launch-deck") && !deck();
   s.old = s.version;
-  s.installed = chosen().map((t) => t.id);
+  s.installed = s.tools.filter((t) => t.on || has(t)).map((t) => t.id);
   go("done");
   house(196, "lit");
-  $("d-h").textContent = was && newer(s.version, was) > 0 ? "Updated to " + s.version : "Home Tools is ready";
+  $("d-h").textContent = was && newer(s.version, was) > 0 ? "Updated to " + s.version : (only ? only.name : "Home Tools") + " is ready";
   $("d-keys").hidden = !deck() || v.deckKept;
   $("d-what").textContent = deck() && !v.deckKept ? "Open Launch Deck once. After that, these keys open your tools from anywhere:"
+    : only && started ? "Find it in Launch Deck" + (s.menu ? " and in the Start menu." : ".")
+    : only && s.menu ? "It is in the Start menu, in the Home Tools folder."
     : s.menu ? "The tools are in the Start menu, in the Home Tools folder." : "The tools are in " + s.dir + ".";
   const notes = [...(v.deckKept ? ["Launch Deck already had settings on this computer, and they were left as they are. It finds the tools through the Start menu."] : []), ...v.notes];
   $("d-notes").replaceChildren(...notes.map((n) => { const p = document.createElement("p"); p.textContent = n; return p; }));
   $("d-notes").hidden = !notes.length;
-  $("d-open").textContent = deck() && !v.deckKept ? "Open Launch Deck" : s.menu ? "Show the tools" : "Open the folder";
+  s.opens = only ? { what: "tool", tool: only.id } : { what: deck() && !v.deckKept ? "deck" : s.menu ? "menu" : "dir" };
+  $("d-open").textContent = only ? "Open " + only.name : s.opens.what === "deck" ? "Open Launch Deck" : s.menu ? "Show the tools" : "Open the folder";
 }
 
 window.setup = { show(v) {
   if (!s) {
     s = v;
+    s.offers = all();
+    if (single()) s.desktop = false;
     groups();
-    $("r-dir").textContent = s.dir;
-    if (v.screen === "remove") for (const t of s.tools) t.on = s.installed ? s.installed.includes(t.id) : true;
     $("bar-name").textContent = v.screen === "opening" ? "Home Tools" : v.screen === "remove" ? "Home Tools " + (s.old || "") : "Home Tools setup " + s.version;
     document.body.classList.toggle("small-window", v.screen === "opening");
     go(v.screen);
-    if (v.screen === "remove") house(190, "on");
     if (v.screen === "opening") { house(0, "on"); $("o-h").textContent = "Opening " + v.opening; $("o-icons").replaceChildren(...icons([v.opening])); }
     return;
   }
@@ -359,33 +389,38 @@ window.setup = { show(v) {
     $("b-icons").replaceChildren(...icons(l));
     $("b-what").textContent = l.length > 1 ? l.slice(0, -1).join(", ") + " and " + l.at(-1) : l[0];
     $("b-why").textContent = "Their files can only be " + (v.then === "uninstall" ? "removed" : "replaced") + " once they are closed.";
-    $("b-go").onclick = () => v.then === "uninstall" ? send("uninstall", { close: true }) : install(true);
-    $("b-back").onclick = () => v.then === "uninstall" ? (go("remove"), house(190, "on")) : go("welcome");
+    $("b-go").onclick = () => v.then === "uninstall" ? remove(true) : install(true);
+    $("b-back").onclick = () => go(s.screen);
   }
   if (v.screen === "failed") { go("failed"); house(150, "off"); $("f-why").textContent = v.why; }
   if (v.screen === "removed") {
+    const some = chosen().length < all(), n = chosen().length;
     go("removed");
-    house(190, "off");
+    $("v-h").textContent = (some ? n === 1 ? chosen()[0].name : one(n, "tool", "tools") : "Home Tools") + (some && n > 1 ? " are removed" : " is removed");
+    for (const t of s.tools) t.on = some && t.offer && !t.on;
+    house(190, some ? "on" : "off");
     $("v-what").textContent = "What you saved in the tools is still here." + (v.left ? " " + one(v.left, "item that is not from setup was", "items that are not from setup were") + " left in " + s.dir + "." : "");
   }
 } };
 
 $("choose").onclick = () => go("list");
-$("back").onclick = () => go("welcome");
-$("install").onclick = $("install-2").onclick = () => install();
-$("all").onclick = () => { const on = chosen().length < s.tools.length; for (const t of s.tools) t.on = on; draw(); };
+$("back").onclick = () => go(s.screen);
+$("install").onclick = () => install();
+$("install-2").onclick = () => removing() ? go("remove") : install();
+$("all").onclick = () => { const on = chosen().length < all(); for (const t of s.tools) t.on = on && t.offer; draw(); };
 $("pick").onclick = () => send("pick");
 $("menu").onchange = (e) => { s.menu = e.target.checked; };
-$("desktop").onchange = (e) => { s.desktop = e.target.checked; };
+$("desktop").onchange = $("desktop-1").onchange = (e) => { s.desktop = e.target.checked; };
 $("startup-1").onchange = $("startup-2").onchange = (e) => { s.startup = e.target.checked; draw(); };
-$("d-open").onclick = () => send("open", { what: $("d-open").textContent === "Open Launch Deck" ? "deck" : s.menu ? "menu" : "dir" });
-$("f-again").onclick = () => s.screen === "remove" ? send("uninstall") : go("welcome");
-$("r-go").onclick = () => send("uninstall");
+$("d-open").onclick = () => send("open", s.opens);
+$("f-again").onclick = () => go(s.screen);
+$("r-go").onclick = () => remove();
+$("r-choose").onclick = () => go("list");
 for (const id of ["x", "d-close", "f-close", "r-keep", "v-close"]) $(id).onclick = () => send("quit");
 $("min").onclick = () => send("min");
 $("top").addEventListener("mousedown", (e) => { if (e.button === 0 && !e.target.closest("button")) send("drag"); });
 addEventListener("keydown", (e) => {
-  if (e.key === "Escape") screen === "list" ? go("welcome") : screen === "busy" ? $("b-back").click() : screen !== "working" && send("quit");
+  if (e.key === "Escape") screen === "list" ? go(s.screen) : screen === "busy" ? $("b-back").click() : screen !== "working" && send("quit");
   if (e.key === "Enter" && !e.target.closest("button")) document.querySelector("section:not([hidden]) .go")?.click();
 });
 addEventListener("contextmenu", (e) => e.preventDefault());
