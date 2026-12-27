@@ -67,6 +67,13 @@ h1:focus-visible { outline: 0; }
 .icons svg { width: 56px; height: 56px; }
 
 /* Choosing. */
+.pills { display: flex; gap: 6px; margin: 16px 0 0; padding: 4px; border: 1px solid var(--border); border-radius: 999px; background: var(--surface); }
+.pills label { position: relative; padding: 6px 15px; border-radius: 999px; font-size: 14px; font-weight: 600; }
+.pills label:hover { background: var(--surface-2); }
+.pills label:has(:checked) { background: var(--accent); color: var(--accent-ink); }
+.pills label:has(:focus-visible) { outline: 2px solid var(--accent); outline-offset: 2px; }
+.pills input { position: absolute; inset: 0; opacity: 0; margin: 0; }
+#w-what { min-height: 1.45em; }
 .scroll { flex: 1; min-height: 0; overflow-y: auto; margin: 0 -14px; padding: 0 14px 6px; scrollbar-width: thin; scrollbar-color: var(--border) transparent; }
 h2 { margin: 16px 0 6px; font-size: 13px; font-weight: 600; color: var(--muted); }
 h2:first-child { margin-top: 0; }
@@ -104,6 +111,7 @@ kbd { display: inline-block; font: 600 17px system-ui, "Segoe UI", sans-serif; b
 <section id="welcome" class="mid" hidden>
   <h1 tabindex="-1" id="w-h">Home Tools</h1>
   <p id="w-what" class="muted"></p>
+  <div class="pills" id="w-pills" role="radiogroup" aria-label="What to install"></div>
   <label class="start" id="w-desk"><input type="checkbox" id="desktop-1"> <span>Put it on the desktop too</span></label>
   <label class="start" id="w-start"><input type="checkbox" id="startup-1"> <span>Start Launch Deck with Windows, so Alt+Space opens your tools</span></label>
   <div class="row"><button type="button" class="btn" id="choose"></button><button type="button" class="btn go" id="install">Install</button></div>
@@ -205,6 +213,10 @@ const single = () => s.screen === "welcome" && s.offers === 1;
 const removing = () => s.screen === "remove";
 /** Installed before, and not touched by this setup file. */
 const has = (t) => !t.offer && (s.installed || []).includes(t.id);
+/** Launch Deck, which opens the others, and one group. "" is everything. */
+const inProfile = (g, t, i) => t.offer && (!g || t.group === g || i === 0);
+const profile = () => ["", ...new Set(s.tools.map((t) => t.group))].find((g) => s.tools.every((t, i) => t.on === inProfile(g, t, i)));
+const names = (l) => l.length > 1 ? l.slice(0, -1).join(", ") + " and " + l.at(-1) : l[0];
 const all = () => s.tools.filter((t) => t.offer).length;
 function size() {
   const b = chosen().reduce((n, t) => n + (t.bytes || 0), s.base || 0);
@@ -236,10 +248,13 @@ function go(name) {
 function draw() {
   const n = chosen().length;
   if (screen === "welcome") {
-    house(212, "on");
+    const pills = !single() && !s.old, p = profile();
+    house(pills ? 194 : 212, "on");
+    $("w-pills").hidden = !pills;
+    for (const x of $("w-pills").querySelectorAll("input")) x.checked = x.value === p;
     const what = single() ? chosen()[0].name : "Home Tools", joins = s.tools.filter(has).length;
     $("w-h").textContent = s.old ? what + " " + s.version : what;
-    $("w-what").textContent = !s.old && single() ? chosen()[0].about : !s.old ? one(n, "small tool", "small tools") + " for this computer. No account, and your data stays here."
+    $("w-what").textContent = !s.old && single() ? chosen()[0].about : !s.old && p !== "" && n ? names(chosen().map((t) => t.name)) + "." : !s.old ? one(n, "small tool", "small tools") + " for this computer. No account, and your data stays here."
       : newer(s.version, s.old) > 0 ? "Version " + s.old + " is installed. An update keeps your data and settings."
       : newer(s.version, s.old) < 0 ? "Version " + s.old + ", which is newer, is installed."
       : "This version is installed. Installing again repairs it" + (single() ? "." : " or changes the tools.");
@@ -251,11 +266,12 @@ function draw() {
   }
   if (screen === "list") {
     house(0, "on");
+    const drops = removing() ? 0 : s.tools.filter((t) => t.offer && !t.on && (s.installed || []).includes(t.id)).length;
     $("l-h").textContent = removing() ? "Remove which tools?" : single() ? "Options" : "Choose tools";
     $("groups").hidden = $("l-opts").hidden = single();
     $("l-more").hidden = removing();
     $("menu-t").textContent = single() ? "Put it in the Start menu" : "Put the tools in the Start menu";
-    $("count").textContent = single() ? size() : n + " of " + one(all(), "tool", "tools") + (removing() ? "" : ", " + size());
+    $("count").textContent = single() ? size() : n + " of " + one(all(), "tool", "tools") + (removing() ? "" : ", " + size()) + (drops ? ". " + one(drops, "installed tool", "installed tools") + " will be removed" : "");
     $("all").textContent = n === all() ? "None" : "All";
     $("all").hidden = single();
     $("l-dir").textContent = s.dir;
@@ -286,6 +302,16 @@ function icon(i) {
   return svg;
 }
 const icons = (names) => s.tools.flatMap((t, i) => names.includes(t.name) ? [icon(i)] : []);
+
+function pills() {
+  for (const g of ["", ...new Set(s.tools.map((t) => t.group))]) {
+    const l = document.createElement("label"), i = document.createElement("input");
+    [i.type, i.name, i.value] = ["radio", "profile", g];
+    i.onchange = () => { s.tools.forEach((t, n) => { t.on = inProfile(g, t, n); }); draw(); };
+    l.append(i, g || "Everything");
+    $("w-pills").append(l);
+  }
+}
 
 function groups() {
   let box, group;
@@ -372,6 +398,7 @@ window.setup = { show(v) {
     s.offers = all();
     if (single()) s.desktop = false;
     groups();
+    pills();
     $("bar-name").textContent = v.screen === "opening" ? "Home Tools" : v.screen === "remove" ? "Home Tools " + (s.old || "") : "Home Tools setup " + s.version;
     document.body.classList.toggle("small-window", v.screen === "opening");
     go(v.screen);
@@ -387,7 +414,7 @@ window.setup = { show(v) {
     house(0, "on");
     const l = v.running;
     $("b-icons").replaceChildren(...icons(l));
-    $("b-what").textContent = l.length > 1 ? l.slice(0, -1).join(", ") + " and " + l.at(-1) : l[0];
+    $("b-what").textContent = names(l);
     $("b-why").textContent = "Their files can only be " + (v.then === "uninstall" ? "removed" : "replaced") + " once they are closed.";
     $("b-go").onclick = () => v.then === "uninstall" ? remove(true) : install(true);
     $("b-back").onclick = () => go(s.screen);

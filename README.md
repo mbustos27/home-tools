@@ -22,14 +22,15 @@
 ## Start
 
 1. [Download the installer](../../releases/latest/download/home-tools-setup.exe) and open it.
-2. Choose **Install**. **Choose tools** picks only some, or another folder.
+2. Pick **Everything** or a profile (**Every day**, **Games**, **Drives**, **Claude and research**), then choose **Install**.
+   **Choose tools** picks them one by one, or another folder.
 3. Open Launch Deck, press **Alt+Space** and type a tool's name.
 
 **Want only one?** Each tool below has its own small installer, 3 to 11 MB. Install another later and it joins the first.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/images/setup-dark.webp">
-  <img alt="The installer: the start screen, and the house lighting up tile by tile while the tools install" src="docs/images/setup-light.webp">
+  <img alt="The installer: the start screen with its profiles, and the house lighting up tile by tile while the tools install" src="docs/images/setup-light.webp">
 </picture>
 
 It installs for you only, without administrator rights, and puts each tool in the Start menu. A newer installer updates the tools and
@@ -46,7 +47,7 @@ something show a preview until you confirm.
 - **Launch Deck settings you already have** are left as they are. `home-tools config` prints the blocks to add. Settings written by
   0.3.0 name programs that are now part of another tool, so replace their `[[tool]]` blocks with the printed ones.
 - **Remove it** in Windows Settings, under Installed apps: all the tools, or the ones you choose. What you saved in the tools stays where it is.
-- **From a script:** `home-tools-setup.exe --quiet`, with `--dir`, `--tools budget-peek,shop-hub`, `--no-startup`, `--no-start-menu`
+- **From a script:** `home-tools-setup.exe --quiet`, with `--dir`, `--profile games`, `--tools budget-peek,shop-hub`, `--no-startup`, `--no-start-menu`
   or `--desktop`.
 
 </details>

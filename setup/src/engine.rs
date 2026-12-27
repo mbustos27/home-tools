@@ -85,6 +85,21 @@ impl Choice {
     }
 }
 
+/// The tools of a profile: Launch Deck, which opens the others, and one group from tools.toml.
+pub fn profile(name: &str) -> Result<Vec<String>, String> {
+    let all = catalog::load();
+    if name != "everything" && !all.iter().any(|t| t.group == name) {
+        let groups: BTreeSet<&str> = all.iter().map(|t| t.group.as_str()).collect();
+        let names: Vec<&str> = groups.into_iter().collect();
+        return Err(format!(
+            "There is no profile named {name}. There are: everything, {}.",
+            names.join(", ")
+        ));
+    }
+    let wanted = |t: &Tool| name == "everything" || t.group == name || t.folder == LAUNCHER;
+    Ok(all.into_iter().filter(wanted).map(|t| t.folder).collect())
+}
+
 #[derive(Serialize, Deserialize, Debug)]
 pub struct Record {
     /// The version each tool came from: they can be installed one at a time.
@@ -1049,6 +1064,16 @@ mod tests {
         assert_eq!(rest.len(), 12);
         uninstall(&f.p, &rest).unwrap();
         assert!(!f.p.dir.exists() && win::read_text(&f.p.key, "DisplayName").is_none());
+    }
+
+    #[test]
+    fn a_profile_is_launch_deck_and_one_group() {
+        assert_eq!(
+            profile("games").unwrap(),
+            ["launch-deck", "game-night", "lane-check", "museum-wing", "card-ledger"]
+        );
+        assert_eq!(profile("everything").unwrap(), Choice::all().tools);
+        assert!(profile("x").unwrap_err().contains("everyday"));
     }
 
     #[test]

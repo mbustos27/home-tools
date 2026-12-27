@@ -1,9 +1,10 @@
 # Changelog
 
-## 0.5.1
+## 0.5.2
 
 - **An installer**, `home-tools-setup.exe`. It installs all the tools or the ones you choose, without administrator rights, puts them in
   the Start menu with their own icons, and can start Launch Deck with Windows.
+- **Profiles** on its first screen: everything, or Launch Deck with the everyday, games, drives, or Claude and research tools.
 - **A small installer for each tool**, such as `budget-setup.exe`, for when you want only one. A second one joins the first, and Launch
   Deck lists tools added later.
 - A newer installer updates the tools in place. If something goes wrong halfway, the old version is put back.

@@ -24,6 +24,7 @@ const HELP: &str = "home-tools-setup.exe               install or update in a wi
   --quiet                          no window; the exit code says how it went
   --dir FOLDER                     where the tools go
   --tools NAME,NAME                only these (budget-peek, shop-hub, ...)
+  --profile NAME                   Launch Deck and one group: everyday, games, drives, claude
   --no-start-menu  --desktop  --no-startup
   --try FOLDER                     keep everything inside FOLDER, to look around
 
@@ -52,8 +53,11 @@ impl Args {
     fn has(&self, name: &str) -> bool {
         self.0.iter().any(|a| a == name)
     }
-    /// The tools named with --tools.
+    /// The tools named with --tools or --profile.
     fn tools(&self) -> Result<Option<Vec<String>>, String> {
+        if let Some(p) = self.after("--profile") {
+            return engine::profile(p).map(Some);
+        }
         let Some(list) = self.after("--tools") else { return Ok(None) };
         let list: Vec<String> = list.split(',').map(|s| s.trim().to_string()).collect();
         list.iter().try_for_each(|t| open::find(t).map(|_| ()))?;
