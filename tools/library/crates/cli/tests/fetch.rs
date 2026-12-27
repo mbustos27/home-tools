@@ -97,6 +97,10 @@ fn handle(mut stream: TcpStream, routes: &Mutex<HashMap<String, Route>>, log: &L
         let _ = stream.write_all(head.as_bytes());
         let _ = stream.write_all(body);
         let _ = stream.flush();
+        // Closing at once can cost the client the last bytes on a busy machine, so wait until it has hung up.
+        let _ = stream.shutdown(std::net::Shutdown::Write);
+        let _ = stream.set_read_timeout(Some(std::time::Duration::from_secs(5)));
+        let _ = std::io::copy(&mut (&*stream), &mut std::io::sink());
     };
     match route {
         None => send(&mut stream, "HTTP/1.1 404 Not Found\r\nContent-Length: 0\r\nConnection: close\r\n\r\n".into(), b""),
