@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.5.0
+
+- **An installer**, `home-tools-setup.exe`. It installs all the tools or the ones you choose, without administrator rights, puts them in
+  the Start menu with their own icons, and can start Launch Deck with Windows.
+- A newer installer updates the tools in place. If something goes wrong halfway, the old version is put back.
+- Tools open from the Start menu without a console window.
+- Removing it in Windows Settings takes away the programs and shortcuts and leaves what you saved in the tools.
+- Launch Deck settings you already have are left as they are.
+- The zip is still there for use without installing.
+
 ## 0.4.1
 
 14 tools instead of 23. Nine became part of another tool, and use the data they already have.

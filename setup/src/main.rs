@@ -1,0 +1,410 @@
+#![cfg_attr(not(test), windows_subsystem = "windows")]
+//! Home Tools setup: installs, updates and removes the tools in its own window. The installed copy, home-tools-app.exe, opens tools
+//! from the Start menu and uninstalls.
+#[allow(dead_code)] // shared with home-tools, which uses the rest
+#[path = "../../src/catalog.rs"]
+mod catalog;
+mod engine;
+mod open;
+mod win;
+
+use engine::{Choice, Pack, Places};
+use serde_json::{Value, json};
+use std::path::{Path, PathBuf};
+use std::process::ExitCode;
+use std::time::Duration;
+use tao::dpi::LogicalSize;
+use tao::event::{Event, WindowEvent};
+use tao::event_loop::{ControlFlow, EventLoopBuilder, EventLoopProxy};
+use tao::platform::windows::{IconExtWindows, WindowBuilderExtWindows, WindowExtWindows};
+use tao::window::{Icon, Window, WindowBuilder};
+use wry::{WebContext, WebViewBuilder};
+
+const HELP: &str = "home-tools-setup.exe               install or update in a window
+  --quiet                          no window; the exit code says how it went
+  --dir FOLDER                     where the tools go
+  --tools NAME,NAME                only these (budget-peek, shop-hub, ...)
+  --no-start-menu  --desktop  --no-startup
+  --try FOLDER                     keep everything inside FOLDER, to look around
+
+home-tools-app.exe                 the installed copy
+  open NAME                        open a tool
+  uninstall [--quiet]              remove the tools; their data stays";
+
+enum Msg {
+    Page(String),
+    Step(String),
+    Show(Value),
+    Opened(Result<(), String>),
+}
+
+/// What the window is for.
+enum Job {
+    Setup(Option<Box<Pack>>, Choice),
+    Uninstall,
+    /// A tool that takes a while to open.
+    Opening(String),
+}
+
+struct Args(Vec<String>);
+
+impl Args {
+    fn has(&self, name: &str) -> bool {
+        self.0.iter().any(|a| a == name)
+    }
+    fn after(&self, name: &str) -> Option<&str> {
+        self.0
+            .iter()
+            .position(|a| a == name)
+            .and_then(|i| self.0.get(i + 1))
+            .map(String::as_str)
+    }
+}
+
+fn main() -> ExitCode {
+    let args = Args(std::env::args().skip(1).collect());
+    let quiet = args.has("--quiet");
+    match run(&args, quiet) {
+        Ok(()) => ExitCode::SUCCESS,
+        Err(e) => {
+            eprintln!("{e}");
+            if !quiet {
+                win::say(&e, true);
+            }
+            ExitCode::FAILURE
+        }
+    }
+}
+
+/// Clears what earlier runs left in the temporary folder because it was still in use then.
+fn sweep() {
+    let old = |e: &std::fs::DirEntry| {
+        e.metadata()
+            .and_then(|m| m.modified())
+            .is_ok_and(|t| t.elapsed().is_ok_and(|a| a > Duration::from_secs(3600)))
+    };
+    for e in std::fs::read_dir(std::env::temp_dir()).into_iter().flatten().flatten().filter(old) {
+        let name = e.file_name().to_string_lossy().into_owned();
+        let ours = |start: &str, end: &str| {
+            name.strip_prefix(start)
+                .and_then(|n| n.strip_suffix(end))
+                .is_some_and(|n| !n.is_empty() && n.chars().all(|c| c.is_ascii_digit()))
+        };
+        if ours("home-tools-setup-", "") {
+            let _ = std::fs::remove_dir_all(e.path());
+        } else if ours("home-tools-removed-", ".exe") || ours("home-tools-open-", ".txt") {
+            let _ = std::fs::remove_file(e.path());
+        }
+    }
+}
+
+fn run(args: &Args, quiet: bool) -> Result<(), String> {
+    sweep();
+    let me = std::env::current_exe().map_err(|e| e.to_string())?;
+    let here = me.parent().unwrap_or(Path::new(".")).to_path_buf();
+    let first = args.0.first().map(String::as_str).unwrap_or("");
+    let mut p = match args.after("--try") {
+        Some(d) => Places::scratch(&std::path::absolute(d).map_err(|e| e.to_string())?),
+        None => Places::real(),
+    };
+    match first {
+        "help" | "--help" | "-h" => {
+            println!("{HELP}");
+            return Ok(());
+        }
+        "pack" => {
+            let [_, zip, out] = &args.0[..] else {
+                return Err("pack ZIP OUT".into());
+            };
+            return engine::pack(&me, Path::new(zip), Path::new(out));
+        }
+        "open" => return open_tool(args.0.get(1).map_or("", |s| s), &here),
+        _ => {}
+    }
+    let pack = engine::payload(&me).map(Pack::read).transpose()?.map(Box::new);
+    if pack.is_none() {
+        // The installed copy works on the folder it is in. Its scratch places are around that folder.
+        if engine::record(&here).is_some() {
+            let around = here
+                .parent()
+                .map(Places::scratch)
+                .filter(|s| win::read_text(&s.key, "InstallLocation").is_some());
+            p = Places {
+                dir: here,
+                ..around.unwrap_or(p)
+            };
+        }
+        if quiet || first == "uninstall" && !win_can_open() {
+            return engine::uninstall(&p).map(|_| ());
+        }
+        return window(Job::Uninstall, p, me);
+    }
+    if let Some(d) = args.after("--dir") {
+        p.dir = std::path::absolute(d).map_err(|e| e.to_string())?;
+    }
+    let mut c = engine::record(&p.dir).map_or_else(Choice::all, |r| r.choice);
+    if let Some(t) = args.after("--tools") {
+        c.tools = t.split(',').map(|s| s.trim().to_string()).collect();
+        if let Some(wrong) = c.tools.iter().find(|t| open::find(t).is_err()) {
+            return Err(format!("There is no tool named {wrong}."));
+        }
+    }
+    c.menu &= !args.has("--no-start-menu");
+    c.desktop |= args.has("--desktop");
+    c.startup &= !args.has("--no-startup");
+    if quiet || !win_can_open() {
+        let ask = format!("Install {} tools in {}?", c.tools.len(), p.dir.display());
+        if !quiet && !win::ask(&ask) {
+            return Ok(());
+        }
+        let done = engine::install(&mut pack.expect("checked above"), &me, &p, &c, |_| {})?;
+        done.notes.iter().for_each(|n| eprintln!("{n}"));
+        if !quiet {
+            win::say("Home Tools is installed. The tools are in the Start menu.", false);
+        }
+        return Ok(());
+    }
+    window(Job::Setup(pack, c), p, me)
+}
+
+/// The window needs WebView2, which Windows 11 has and Windows 10 nearly always.
+fn win_can_open() -> bool {
+    wry::webview_version().is_ok()
+}
+
+/// A tool that opens fast shows nothing in between. A slow one gets a small window that says so.
+fn open_tool(folder: &str, dir: &Path) -> Result<(), String> {
+    let (name, l) = open::find(folder)?;
+    let (tx, rx) = std::sync::mpsc::channel();
+    let (n, d) = (name.clone(), dir.to_path_buf());
+    std::thread::spawn(move || tx.send(open::open(&n, &l, &d)));
+    if let Ok(r) = rx.recv_timeout(Duration::from_millis(1500)) {
+        return r;
+    }
+    if !win_can_open() {
+        return rx.recv().map_err(|e| e.to_string())?;
+    }
+    OPENING.with(|o| *o.borrow_mut() = Some(rx));
+    window(Job::Opening(name), Places::real(), dir.join(engine::APP))
+}
+
+thread_local!(static OPENING: std::cell::RefCell<Option<std::sync::mpsc::Receiver<Result<(), String>>>> = const { std::cell::RefCell::new(None) });
+
+fn start_state(job: &Job, p: &Places) -> Value {
+    let names = |group: &str| match group {
+        "everyday" => "Every day",
+        "games" => "Games",
+        "drives" => "Drives",
+        _ => "Claude and research",
+    };
+    let (sizes, choice) = match job {
+        Job::Setup(Some(pack), c) => (pack.sizes(), c.clone()),
+        _ => (Default::default(), Choice::all()),
+    };
+    let tools: Vec<Value> = catalog::load()
+        .iter()
+        .map(|t| json!({ "id": t.folder, "name": t.name, "about": t.about, "group": names(&t.group), "bytes": sizes.get(&t.folder), "on": choice.tools.contains(&t.folder) }))
+        .collect();
+    let old = engine::record(&p.dir);
+    json!({
+        "screen": match job { Job::Setup(..) => "welcome", Job::Uninstall => "remove", Job::Opening(_) => "opening" },
+        "opening": if let Job::Opening(n) = job { n } else { "" },
+        "version": engine::VERSION,
+        "old": old.as_ref().map(|r| &r.version),
+        "installed": old.map(|r| r.choice.tools),
+        "dir": p.dir,
+        "tools": tools,
+        "base": sizes.get(""),
+        "menu": choice.menu, "desktop": choice.desktop, "startup": choice.startup,
+        "otherStartup": engine::other_startup(p),
+    })
+}
+
+struct App {
+    window: Window,
+    me: PathBuf,
+    p: Places,
+    pack: Option<Box<Pack>>,
+    proxy: EventLoopProxy<Msg>,
+    /// Files are being moved: the window stays open.
+    busy: bool,
+}
+
+fn window(job: Job, p: Places, me: PathBuf) -> Result<(), String> {
+    let events = EventLoopBuilder::<Msg>::with_user_event().build();
+    let proxy = events.create_proxy();
+    let small = matches!(job, Job::Opening(_));
+    let (w, h) = if small { (380.0, 230.0) } else { (780.0, 600.0) };
+    let window = WindowBuilder::new()
+        .with_title("Home Tools")
+        .with_inner_size(LogicalSize::new(w, h))
+        .with_decorations(false)
+        .with_undecorated_shadow(true)
+        .with_resizable(false)
+        .with_visible(false)
+        .with_window_icon(Icon::from_resource(1, None).ok())
+        .build(&events)
+        .map_err(|e| e.to_string())?;
+    if let Some(m) = window.current_monitor() {
+        let (s, o) = (m.size(), window.outer_size());
+        let at = m.position();
+        window.set_outer_position(tao::dpi::PhysicalPosition::new(
+            at.x + (s.width.saturating_sub(o.width) / 2) as i32,
+            at.y + (s.height.saturating_sub(o.height) / 2) as i32,
+        ));
+    }
+    win::round_corners(window.hwnd());
+    let dark = window.theme() == tao::window::Theme::Dark;
+    let state = start_state(&job, &p);
+    let scratch = std::env::temp_dir().join(format!("home-tools-setup-{}", std::process::id()));
+    let mut web = WebContext::new(Some(scratch.clone()));
+    let said = events.create_proxy();
+    let html = include_str!("../assets/index.html").replace("<!--HOUSE-->", include_str!("../../docs/images/house.svg"));
+    let page = WebViewBuilder::new_with_web_context(&mut web)
+        .with_background_color(if dark { (0x17, 0x05, 0x08, 255) } else { (0xff, 0xf6, 0xf3, 255) })
+        .with_html(html)
+        .with_ipc_handler(move |r| {
+            let _ = said.send_event(Msg::Page(r.body().clone()));
+        })
+        .with_navigation_handler(|u| u.starts_with("about:") || u.starts_with("data:"))
+        .with_new_window_req_handler(|_, _| wry::NewWindowResponse::Deny)
+        .build(&window)
+        .map_err(|e| format!("The window did not open: {e}"))?;
+    let pack = if let Job::Setup(pack, _) = job { pack } else { None };
+    if let Some(rx) = OPENING.with(|o| o.borrow_mut().take()) {
+        let px = proxy.clone();
+        std::thread::spawn(move || px.send_event(Msg::Opened(rx.recv().unwrap_or(Ok(())))));
+    }
+    let mut app = App {
+        window,
+        me,
+        p,
+        pack,
+        proxy,
+        busy: false,
+    };
+    let mut web = Some((page, web));
+    events.run(move |e, _, flow| {
+        *flow = ControlFlow::Wait;
+        let show = |v: &Value| {
+            if let Some((page, _)) = &web {
+                let _ = page.evaluate_script(&format!("setup.show({v})"));
+            }
+        };
+        let mut quit = None;
+        match e {
+            Event::UserEvent(Msg::Page(text)) => {
+                let v: Value = serde_json::from_str(&text).unwrap_or_default();
+                if v["do"] == "ready" {
+                    show(&state);
+                    app.window.set_visible(true);
+                    app.window.set_focus();
+                } else if let Some(v) = app.act(&v) {
+                    if v["quit"] == true { quit = Some(0) } else { show(&v) }
+                }
+            }
+            Event::UserEvent(Msg::Step(tool)) => show(&json!({ "step": tool })),
+            Event::UserEvent(Msg::Show(v)) => {
+                app.busy = false;
+                show(&v);
+            }
+            Event::UserEvent(Msg::Opened(r)) => {
+                if let Err(e) = &r {
+                    app.window.set_visible(false);
+                    win::say(e, true);
+                }
+                quit = Some(r.is_err() as i32);
+            }
+            Event::WindowEvent {
+                event: WindowEvent::CloseRequested,
+                ..
+            } if !app.busy => quit = Some(0),
+            _ => {}
+        }
+        if let Some(code) = quit {
+            drop(web.take());
+            let _ = std::fs::remove_dir_all(&scratch); // the browser part may still hold a file; the temporary folder is cleared by Windows
+            *flow = ControlFlow::ExitWithCode(code);
+        }
+    })
+}
+
+impl App {
+    /// One thing the page asked for, and what it shows next.
+    fn act(&mut self, v: &Value) -> Option<Value> {
+        let failed = |e: String| Some(json!({ "screen": "failed", "why": e }));
+        match v["do"].as_str()? {
+            "drag" => {
+                let _ = self.window.drag_window();
+            }
+            "min" => self.window.set_minimized(true),
+            "quit" if !self.busy => return Some(json!({ "quit": true })),
+            "pick" => {
+                let dir = engine::settle(&win::pick_folder(self.window.hwnd(), &self.p.dir)?);
+                self.p.dir = dir;
+                let old = engine::record(&self.p.dir);
+                return Some(
+                    json!({ "dir": self.p.dir, "old": old.as_ref().map(|r| &r.version), "installed": old.map(|r| r.choice.tools) }),
+                );
+            }
+            "install" if !self.busy => {
+                let c: Choice = match serde_json::from_value(v["choice"].clone()) {
+                    Ok(c) => c,
+                    Err(e) => return failed(e.to_string()),
+                };
+                if let Some(ask) = self.ask_to_close(v) {
+                    return Some(ask);
+                }
+                let mut pack = self.pack.take()?;
+                self.busy = true;
+                let (p, me, px, bytes) = (self.p.clone(), self.me.clone(), self.proxy.clone(), engine::payload(&self.me));
+                self.pack = bytes.and_then(|b| Pack::read(b).ok()).map(Box::new); // for another try
+                std::thread::spawn(move || {
+                    let step = |t: &str| {
+                        let _ = px.send_event(Msg::Step(t.into()));
+                    };
+                    let done = engine::install(&mut pack, &me, &p, &c, step);
+                    let _ = px.send_event(Msg::Show(match done {
+                        Ok(d) => json!({ "screen": "done", "deckKept": d.deck_kept, "notes": d.notes }),
+                        Err(e) => json!({ "screen": "failed", "why": e }),
+                    }));
+                });
+            }
+            "uninstall" if !self.busy => {
+                if let Some(ask) = self.ask_to_close(v) {
+                    return Some(ask);
+                }
+                return match engine::uninstall(&self.p) {
+                    Ok(r) => Some(json!({ "screen": "removed", "left": r.left })),
+                    Err(e) => failed(e),
+                };
+            }
+            "open" => {
+                let at = match v["what"].as_str()? {
+                    "deck" => self.p.dir.join("launch-deck.exe"),
+                    "menu" => self.p.menu.clone(),
+                    _ => self.p.dir.clone(),
+                };
+                if let Err(e) = win::open(&at.to_string_lossy()) {
+                    return failed(e);
+                }
+                if v["what"] == "deck" {
+                    return Some(json!({ "quit": true }));
+                }
+            }
+            _ => {}
+        }
+        None
+    }
+
+    /// Asks first when tools run from the folder. With `close` in the message they are closed.
+    fn ask_to_close(&self, v: &Value) -> Option<Value> {
+        if v["close"] == true
+            && let Err(e) = engine::close_running(&self.p.dir)
+        {
+            return Some(json!({ "screen": "failed", "why": e }));
+        }
+        let names = engine::running_names(&self.p.dir);
+        (!names.is_empty()).then(|| json!({ "screen": "busy", "running": names, "then": v["do"] }))
+    }
+}

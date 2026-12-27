@@ -6,7 +6,7 @@
 
 **14 small tools for a Windows PC, in one download.**<br>Budgeting, shopping, game nights, drive care and reminders.<br>No account. Your data stays on your computer.
 
-<a href="../../releases/latest"><img alt="Download for Windows" src="docs/images/download.svg"></a>
+<a href="../../releases/latest/download/home-tools-setup.exe"><img alt="Download for Windows" src="docs/images/download.svg"></a>
 
 [Find a tool](#find-a-tool) · [Start](#start) · [Build it yourself](#build-it-yourself)
 
@@ -21,19 +21,31 @@
 
 ## Start
 
-1. [Download the zip](../../releases/latest) and unpack it.
-2. Open a terminal in that folder and run `.\home-tools.exe start`.
-3. Press **Alt+Space** and type a tool's name.
+1. [Download the installer](../../releases/latest/download/home-tools-setup.exe) and open it.
+2. Choose **Install**. **Choose tools** picks only some, or another folder.
+3. Open Launch Deck, press **Alt+Space** and type a tool's name.
 
-Nothing is installed, and each program also works without the others. Most open as a page in your browser that only this
-computer can reach. Commands that move or wipe something show a preview until you confirm.
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/setup-dark.webp">
+  <img alt="The installer: the start screen, and the house lighting up tile by tile while the tools install" src="docs/images/setup-light.webp">
+</picture>
+
+It installs for you only, without administrator rights, and puts each tool in the Start menu. A newer installer updates the tools and
+keeps your data and settings. Most tools open as a page in your browser that only this computer can reach. Commands that move or wipe
+something show a preview until you confirm.
 
 <details>
-<summary>Windows warnings and existing Launch Deck settings</summary>
+<summary>Windows warnings, no installer, and removing it</summary>
 
-The programs are not signed, so Windows may warn the first time one runs. If Launch Deck already has settings on this computer,
-they are left as they are; `home-tools config` prints the blocks to add. Settings written by 0.3.0 name programs that are now part of
-another tool, so replace their `[[tool]]` blocks with the printed ones. Data saved by the older tools is used where it is.
+- **Windows may warn** the first time, because the programs are not signed. Each release lists checksums in `SHA256SUMS.txt`, and
+  `gh attestation verify home-tools-setup.exe --repo mbustos27/home-tools` shows that GitHub built the file from this source.
+- **Without installing:** [download the zip](../../releases/latest), unpack it and run `.\home-tools.exe start` in that folder. Each
+  program also works without the others.
+- **Launch Deck settings you already have** are left as they are. `home-tools config` prints the blocks to add. Settings written by
+  0.3.0 name programs that are now part of another tool, so replace their `[[tool]]` blocks with the printed ones.
+- **Remove it** in Windows Settings, under Installed apps. What you saved in the tools stays where it is.
+- **From a script:** `home-tools-setup.exe --quiet`, with `--dir`, `--tools budget-peek,shop-hub`, `--no-startup`, `--no-start-menu`
+  or `--desktop`.
 
 </details>
 

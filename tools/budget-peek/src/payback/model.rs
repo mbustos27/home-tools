@@ -573,7 +573,7 @@ mod tests {
             ("REIMBURSE CORNER SHOP", Sort::Payback),
             ("REIMB PAINT", Sort::Payback),
             ("Happy Birthday", Sort::Other),
-            ("Walmart", Sort::Unsorted),
+            ("Corner Shop", Sort::Unsorted),
             ("", Sort::Unsorted),
         ] {
             assert_eq!(sort_by_memo(memo), s, "{memo}");

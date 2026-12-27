@@ -1,0 +1,394 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'">
+<title>Home Tools</title>
+<style>
+/* Same colors as Launch Deck and Budget. */
+:root {
+  --bg: #fff6f3; --surface: #fceae8; --surface-2: #eddcda; --text: #2d0f16; --muted: #633a41; --border: #decdcb; --edge: #a8606e;
+  --accent: #bc1e47; --accent-ink: #ffffff; --accent-soft: #f7cfd4; --off: #e2d3d1; --off-line: #fff6f3; --glow: #ffd98a;
+  color-scheme: light;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #170508; --surface: #2a1217; --surface-2: #3f2a2e; --text: #f8eff0; --muted: #d3bfc1; --border: #4a3238; --edge: #b06a7a;
+    --accent: #f96985; --accent-ink: #24060f; --accent-soft: #54202e; --off: #38262b; --off-line: #6b5157; --glow: #6e4310;
+    color-scheme: dark;
+  }
+}
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+html, body { height: 100%; margin: 0; }
+body { display: flex; flex-direction: column; background: var(--bg); color: var(--text); font: 15px/1.45 system-ui, "Segoe UI", sans-serif; overflow: hidden; user-select: none; cursor: default; }
+header { display: flex; align-items: center; height: 40px; padding-left: 16px; font-size: 13px; color: var(--muted); flex: none; }
+header span { flex: 1; }
+header button { width: 46px; height: 40px; border: 0; background: none; color: var(--muted); display: grid; place-items: center; }
+header button:hover { background: var(--surface-2); color: var(--text); }
+header #x:hover { background: #c42b1c; color: #fff; }
+main { flex: 1; min-height: 0; display: flex; flex-direction: column; justify-content: center; padding: 0 40px 26px; position: relative; }
+main:has(#welcome:not([hidden])) { padding-bottom: 84px; }
+section { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+.mid { flex: none; align-items: center; text-align: center; }
+.mid p { text-wrap: balance; }
+h1 { margin: 20px 0 4px; font-size: 30px; line-height: 1.2; font-weight: 700; letter-spacing: -.01em; outline: 0; }
+.list h1 { margin: 6px 0 10px; font-size: 22px; }
+p { margin: 0; max-width: 62ch; }
+.muted { color: var(--muted); }
+.small { font-size: 13px; }
+.row { display: flex; gap: 10px; justify-content: center; margin-top: 22px; }
+button { font: inherit; color: inherit; cursor: default; }
+.btn { border: 1px solid var(--border); background: var(--surface); border-radius: 12px; padding: 0 20px; min-height: 44px; font-weight: 600; }
+.btn:hover:enabled { background: var(--surface-2); border-color: var(--edge); }
+.go { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); min-width: 170px; font-size: 16px; }
+.go:hover:enabled { background: var(--accent); border-color: var(--accent); filter: brightness(1.08); }
+.btn:disabled { opacity: .5; }
+.link { border: 0; background: none; padding: 4px 2px; color: var(--accent); text-decoration: underline; text-underline-offset: 3px; }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+h1:focus-visible { outline: 0; }
+.path { font-family: Consolas, ui-monospace, monospace; font-size: 13px; overflow-wrap: anywhere; user-select: text; }
+.foot { position: absolute; inset: auto 40px 24px; max-width: none; }
+
+/* The house: a tile for each tool. */
+#house { flex: none; transition: height .3s; }
+#house svg { display: block; height: 100%; width: auto; margin: auto; overflow: visible; }
+.t rect, #house .door { transition: fill .25s; }
+.t.off rect { fill: var(--off); }
+.t.off path { stroke: var(--off-line); }
+.t.pop { animation: pop .42s cubic-bezier(.3, 1.6, .5, 1); transform-box: fill-box; transform-origin: center; }
+.t.wait rect { animation: wait 1.1s ease-in-out infinite alternate; }
+@keyframes pop { from { scale: .6; } }
+@keyframes wait { to { fill: var(--accent-soft); } }
+#house .door.off { fill: var(--off); }
+#house .knob.off { fill: var(--off-line); }
+#house.lit svg { filter: drop-shadow(0 0 26px var(--glow)); transition: filter .6s; }
+
+.icons { display: flex; gap: 10px; justify-content: center; }
+.icons svg { width: 56px; height: 56px; }
+
+/* Choosing. */
+.scroll { flex: 1; min-height: 0; overflow-y: auto; margin: 0 -14px; padding: 0 14px 6px; scrollbar-width: thin; scrollbar-color: var(--border) transparent; }
+h2 { margin: 16px 0 6px; font-size: 13px; font-weight: 600; color: var(--muted); }
+h2:first-child { margin-top: 0; }
+.tools { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.tool { display: grid; grid-template-columns: 34px 1fr 20px; gap: 0 11px; align-items: center; padding: 9px 12px; border: 1px solid var(--border); border-radius: 12px; background: var(--surface); }
+.tool:hover { border-color: var(--edge); }
+.tool:has(input:focus-visible) { outline: 2px solid var(--accent); outline-offset: 2px; }
+.tool svg { width: 34px; height: 34px; }
+.tool b, .tool small { display: block; }
+.tool small { color: var(--muted); font-size: 12.5px; line-height: 1.35; }
+input[type=checkbox] { width: 19px; height: 19px; margin: 0; accent-color: var(--accent); }
+.tool input:focus-visible { outline: 0; }
+.opts { display: grid; gap: 9px; justify-items: start; }
+.opts label, .start { display: flex; gap: 9px; align-items: center; }
+.start { margin-top: 16px; }
+.bar { display: flex; align-items: center; gap: 12px; padding-top: 14px; border-top: 1px solid var(--border); }
+.bar .small { flex: 1; }
+.bar .row { margin: 0; }
+kbd { display: inline-block; font: 600 17px system-ui, "Segoe UI", sans-serif; background: var(--surface); border: 1px solid var(--edge); border-bottom-width: 3px; border-radius: 9px; padding: 5px 14px; margin: 0 2px; }
+.keys { margin-top: 16px; font-size: 17px; }
+.note { margin-top: 14px; padding: 10px 14px; border-radius: 12px; background: var(--accent-soft); font-size: 13.5px; text-align: left; max-height: 110px; overflow: auto; user-select: text; }
+.note p + p { margin-top: 6px; }
+.small-window main { padding-bottom: 40px; }
+@media (prefers-reduced-motion: reduce) { *, *::before { animation: none !important; transition: none !important; } }
+@media (forced-colors: active) { .t.off { opacity: .35; } .btn, .tool { border-color: ButtonText; } }
+</style>
+
+<header id="top"><span id="bar-name">Home Tools setup</span>
+  <button type="button" id="min" aria-label="Minimize"><svg width="10" height="10" aria-hidden="true"><path d="M0 5.5h10" stroke="currentColor"/></svg></button>
+  <button type="button" id="x" aria-label="Close"><svg width="10" height="10" aria-hidden="true"><path d="M.5 .5l9 9M9.500 .5l-9 9" stroke="currentColor"/></svg></button>
+</header>
+<main>
+<div id="house" aria-hidden="true"><!--HOUSE--></div>
+
+<section id="welcome" class="mid" hidden>
+  <h1 tabindex="-1" id="w-h">Home Tools</h1>
+  <p id="w-what" class="muted"></p>
+  <label class="start" id="w-start"><input type="checkbox" id="startup-1"> <span>Start Launch Deck with Windows, so Alt+Space opens your tools</span></label>
+  <div class="row"><button type="button" class="btn" id="choose">Choose tools</button><button type="button" class="btn go" id="install">Install</button></div>
+  <p class="foot small muted"><span id="w-size"></span><br><span class="path" id="w-dir"></span></p>
+</section>
+
+<section id="list" class="list" hidden>
+  <h1 tabindex="-1">Choose tools</h1>
+  <div class="scroll">
+    <div id="groups"></div>
+    <h2>Options</h2>
+    <div class="opts">
+      <label><input type="checkbox" id="menu"> Put the tools in the Start menu</label>
+      <label><input type="checkbox" id="desktop"> <span id="desktop-t">Put Launch Deck on the desktop</span></label>
+      <label id="l-start"><input type="checkbox" id="startup-2"> Start Launch Deck with Windows</label>
+      <p class="small muted" id="other" hidden></p>
+    </div>
+    <h2>Folder</h2>
+    <p><span class="path" id="l-dir"></span> <button type="button" class="link" id="pick">Change</button></p>
+  </div>
+  <div class="bar"><span class="small muted" id="count" role="status"></span><div class="row"><button type="button" class="btn" id="all"></button><button type="button" class="btn" id="back">Back</button><button type="button" class="btn go" id="install-2">Install</button></div></div>
+</section>
+
+<section id="working" class="mid" hidden>
+  <h1 tabindex="-1" id="k-h">Installing</h1>
+  <p class="muted" id="k-now" role="status"></p>
+</section>
+
+<section id="done" class="mid" hidden>
+  <h1 tabindex="-1" id="d-h"></h1>
+  <p class="muted" id="d-what"></p>
+  <p class="keys" id="d-keys"><kbd>Alt</kbd> + <kbd>Space</kbd></p>
+  <div class="note" id="d-notes" hidden></div>
+  <div class="row"><button type="button" class="btn" id="d-close">Close</button><button type="button" class="btn go" id="d-open"></button></div>
+</section>
+
+<section id="busy" class="mid" hidden>
+  <div class="icons" id="b-icons"></div>
+  <h1 tabindex="-1">Tools are running</h1>
+  <p id="b-what"></p>
+  <p class="muted" id="b-why"></p>
+  <div class="row"><button type="button" class="btn" id="b-back">Back</button><button type="button" class="btn go" id="b-go">Close them and continue</button></div>
+</section>
+
+<section id="failed" class="mid" hidden>
+  <h1 tabindex="-1">That did not work</h1>
+  <p id="f-why" style="user-select:text"></p>
+  <div class="row"><button type="button" class="btn" id="f-close">Close</button><button type="button" class="btn go" id="f-again">Try again</button></div>
+</section>
+
+<section id="remove" class="mid" hidden>
+  <h1 tabindex="-1">Remove Home Tools?</h1>
+  <p class="muted">The programs and their shortcuts are removed. What you saved in the tools stays on this computer.</p>
+  <p class="path muted" id="r-dir" style="margin-top:12px"></p>
+  <div class="row"><button type="button" class="btn" id="r-keep">Keep</button><button type="button" class="btn go" id="r-go">Remove</button></div>
+</section>
+
+<section id="removed" class="mid" hidden>
+  <h1 tabindex="-1">Home Tools is removed</h1>
+  <p class="muted" id="v-what"></p>
+  <div class="row"><button type="button" class="btn go" id="v-close">Close</button></div>
+</section>
+
+<section id="opening" class="mid" hidden>
+  <div class="icons" id="o-icons"></div>
+  <h1 tabindex="-1" id="o-h" style="font-size:20px"></h1>
+  <p class="muted">Its page opens in the browser.</p>
+</section>
+</main>
+
+<script>
+"use strict";
+const $ = (id) => document.getElementById(id);
+const send = (what, more = {}) => window.ipc.postMessage(JSON.stringify({ do: what, ...more }));
+const one = (n, a, b) => n + " " + (n === 1 ? a : b);
+const still = matchMedia("(prefers-reduced-motion: reduce)").matches;
+let s = null, screen = "", queue = [], timer = 0, after = null;
+
+const tiles = [...document.querySelectorAll("#house g")];
+document.querySelector("#house > svg > path").classList.add("door");
+document.querySelector("#house > svg > circle").classList.add("knob");
+for (const g of tiles) {
+  // An inner group, so the pop can scale without losing the tile's place.
+  const t = document.createElementNS("http://www.w3.org/2000/svg", "g");
+  t.setAttribute("class", "t");
+  g.querySelector("title").remove();
+  t.append(...g.children);
+  g.append(t);
+}
+const tile = (i) => tiles[i].firstChild;
+const door = (off) => document.querySelectorAll(".door, .knob").forEach((d) => d.classList.toggle("off", off));
+
+const chosen = () => s.tools.filter((t) => t.on);
+const deck = () => s.tools[0].on;
+function size() {
+  const b = chosen().reduce((n, t) => n + (t.bytes || 0), s.base || 0);
+  return Math.max(1, Math.round(b / 1e6)) + " MB";
+}
+function newer(a, b) {
+  const [x, y] = [a, b].map((v) => v.split(".").map(Number));
+  return x[0] - y[0] || x[1] - y[1] || x[2] - y[2];
+}
+const verb = () => !s.old ? "Install" : newer(s.version, s.old) > 0 ? "Update" : "Install again";
+
+function house(px, state) {
+  $("house").style.height = px + "px";
+  $("house").hidden = !px;
+  $("house").classList.toggle("lit", state === "lit");
+  tiles.forEach((_, i) => tile(i).setAttribute("class", "t" + (state === "off" || state !== "all" && !s.tools[i].on ? " off" : "")));
+  door(state === "off");
+}
+
+function go(name) {
+  screen = name;
+  for (const x of document.querySelectorAll("section")) x.hidden = x.id !== name;
+  draw();
+  const h = $(name).querySelector("h1");
+  h.focus();
+}
+
+function draw() {
+  const n = chosen().length;
+  if (screen === "welcome") {
+    house(212, "on");
+    $("w-h").textContent = s.old ? "Home Tools " + s.version : "Home Tools";
+    $("w-what").textContent = !s.old ? one(n, "small tool", "small tools") + " for this computer. No account, and your data stays here."
+      : newer(s.version, s.old) > 0 ? "Version " + s.old + " is installed. An update keeps your data and settings."
+      : newer(s.version, s.old) < 0 ? "Version " + s.old + ", which is newer, is installed."
+      : "This version is installed. Installing again repairs it or changes the tools.";
+    $("w-start").hidden = !deck() || !!s.otherStartup || !!s.old;
+    $("w-size").textContent = one(n, "tool", "tools") + ", " + size() + ". No administrator rights needed.";
+    $("w-dir").textContent = s.dir;
+  }
+  if (screen === "list") {
+    house(0, "on");
+    $("count").textContent = n + " of " + s.tools.length + " tools, " + size();
+    $("all").textContent = n === s.tools.length ? "None" : "All";
+    $("l-dir").textContent = s.dir;
+    $("l-start").hidden = !deck() || !!s.otherStartup;
+    $("other").hidden = !s.otherStartup || !deck();
+    $("other").textContent = "Another Launch Deck already starts with Windows and stays: " + s.otherStartup;
+    $("desktop-t").textContent = n === 1 && !deck() ? "Put " + chosen()[0].name + " on the desktop" : "Put Launch Deck on the desktop";
+    $("desktop").closest("label").hidden = !deck() && n !== 1;
+    for (const c of $("groups").querySelectorAll("input")) c.checked = s.tools[c.value].on;
+  }
+  for (const id of ["install", "install-2"]) { $(id).textContent = verb(); $(id).disabled = !n; }
+  for (const id of ["startup-1", "startup-2"]) $(id).checked = s.startup;
+  $("menu").checked = s.menu;
+  $("desktop").checked = s.desktop;
+}
+
+function icon(i) {
+  const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+  svg.setAttribute("viewBox", "0 0 46 46");
+  svg.setAttribute("aria-hidden", "true");
+  for (const x of tile(i).children) svg.append(x.cloneNode());
+  return svg;
+}
+const icons = (names) => s.tools.flatMap((t, i) => names.includes(t.name) ? [icon(i)] : []);
+
+function groups() {
+  let box, group;
+  s.tools.forEach((t, i) => {
+    if (t.group !== group) {
+      group = t.group;
+      const h = document.createElement("h2");
+      h.textContent = group;
+      box = document.createElement("div");
+      box.className = "tools";
+      $("groups").append(h, box);
+    }
+    const l = document.createElement("label"), c = document.createElement("input"), w = document.createElement("span");
+    const [b, d] = [document.createElement("b"), document.createElement("small")];
+    [c.type, c.value] = ["checkbox", i];
+    [b.textContent, d.textContent] = [t.name, t.about];
+    c.addEventListener("change", () => { t.on = c.checked; draw(); });
+    l.className = "tool";
+    w.append(b, d);
+    l.append(icon(i), w, c);
+    box.append(l);
+  });
+}
+
+function install(close = false) {
+  send("install", { close, choice: { tools: chosen().map((t) => t.id), menu: s.menu, desktop: s.desktop, startup: s.startup } });
+  [queue, after] = [[], null];
+  go("working");
+  $("k-h").textContent = s.old && newer(s.version, s.old) > 0 ? "Updating" : "Installing";
+  $("k-now").textContent = "Unpacking";
+  house(236, "off");
+  wait();
+}
+/** The next tile breathes until its tool is there. */
+function wait() {
+  const i = s.tools.findIndex((t, i) => t.on && tile(i).classList.contains("off"));
+  if (i >= 0) tile(i).classList.add("wait");
+}
+/** Tiles light up one after another, also when the files were faster. */
+function light() {
+  timer = 0;
+  const id = queue.shift();
+  if (id) {
+    const i = s.tools.findIndex((t) => t.id === id);
+    tile(i).setAttribute("class", "t pop");
+    const n = chosen().filter((t) => !tile(s.tools.indexOf(t)).classList.contains("off")).length;
+    $("k-now").textContent = s.tools[i].name + ", " + n + " of " + chosen().length;
+    wait();
+  } else if (after) {
+    const f = after;
+    after = null;
+    return f();
+  }
+  if (queue.length || after) timer = setTimeout(light, still ? 0 : 150);
+}
+function soon() { if (!timer) timer = setTimeout(light, 0); }
+
+function done(v) {
+  const was = s.old;
+  s.old = s.version;
+  s.installed = chosen().map((t) => t.id);
+  go("done");
+  house(196, "lit");
+  $("d-h").textContent = was && newer(s.version, was) > 0 ? "Updated to " + s.version : "Home Tools is ready";
+  $("d-keys").hidden = !deck() || v.deckKept;
+  $("d-what").textContent = deck() && !v.deckKept ? "Open Launch Deck once. After that, these keys open your tools from anywhere:"
+    : s.menu ? "The tools are in the Start menu, in the Home Tools folder." : "The tools are in " + s.dir + ".";
+  const notes = [...(v.deckKept ? ["Launch Deck already had settings on this computer, and they were left as they are. It finds the tools through the Start menu."] : []), ...v.notes];
+  $("d-notes").replaceChildren(...notes.map((n) => { const p = document.createElement("p"); p.textContent = n; return p; }));
+  $("d-notes").hidden = !notes.length;
+  $("d-open").textContent = deck() && !v.deckKept ? "Open Launch Deck" : s.menu ? "Show the tools" : "Open the folder";
+}
+
+window.setup = { show(v) {
+  if (!s) {
+    s = v;
+    groups();
+    $("r-dir").textContent = s.dir;
+    if (v.screen === "remove") for (const t of s.tools) t.on = s.installed ? s.installed.includes(t.id) : true;
+    $("bar-name").textContent = v.screen === "opening" ? "Home Tools" : v.screen === "remove" ? "Home Tools " + (s.old || "") : "Home Tools setup " + s.version;
+    document.body.classList.toggle("small-window", v.screen === "opening");
+    go(v.screen);
+    if (v.screen === "remove") house(190, "on");
+    if (v.screen === "opening") { house(0, "on"); $("o-h").textContent = "Opening " + v.opening; $("o-icons").replaceChildren(...icons([v.opening])); }
+    return;
+  }
+  if (v.step) { queue.push(v.step); return soon(); }
+  if ("dir" in v) { Object.assign(s, v); return draw(); }
+  if (v.screen === "done") { after = () => done(v); return soon(); }
+  [queue, after] = [[], null];
+  if (v.screen === "busy") {
+    go("busy");
+    house(0, "on");
+    const l = v.running;
+    $("b-icons").replaceChildren(...icons(l));
+    $("b-what").textContent = l.length > 1 ? l.slice(0, -1).join(", ") + " and " + l.at(-1) : l[0];
+    $("b-why").textContent = "Their files can only be " + (v.then === "uninstall" ? "removed" : "replaced") + " once they are closed.";
+    $("b-go").onclick = () => v.then === "uninstall" ? send("uninstall", { close: true }) : install(true);
+    $("b-back").onclick = () => v.then === "uninstall" ? (go("remove"), house(190, "on")) : go("welcome");
+  }
+  if (v.screen === "failed") { go("failed"); house(150, "off"); $("f-why").textContent = v.why; }
+  if (v.screen === "removed") {
+    go("removed");
+    house(190, "off");
+    $("v-what").textContent = "What you saved in the tools is still here." + (v.left ? " " + one(v.left, "item that is not from setup was", "items that are not from setup were") + " left in " + s.dir + "." : "");
+  }
+} };
+
+$("choose").onclick = () => go("list");
+$("back").onclick = () => go("welcome");
+$("install").onclick = $("install-2").onclick = () => install();
+$("all").onclick = () => { const on = chosen().length < s.tools.length; for (const t of s.tools) t.on = on; draw(); };
+$("pick").onclick = () => send("pick");
+$("menu").onchange = (e) => { s.menu = e.target.checked; };
+$("desktop").onchange = (e) => { s.desktop = e.target.checked; };
+$("startup-1").onchange = $("startup-2").onchange = (e) => { s.startup = e.target.checked; draw(); };
+$("d-open").onclick = () => send("open", { what: $("d-open").textContent === "Open Launch Deck" ? "deck" : s.menu ? "menu" : "dir" });
+$("f-again").onclick = () => s.screen === "remove" ? send("uninstall") : go("welcome");
+$("r-go").onclick = () => send("uninstall");
+for (const id of ["x", "d-close", "f-close", "r-keep", "v-close"]) $(id).onclick = () => send("quit");
+$("min").onclick = () => send("min");
+$("top").addEventListener("mousedown", (e) => { if (e.button === 0 && !e.target.closest("button")) send("drag"); });
+addEventListener("keydown", (e) => {
+  if (e.key === "Escape") screen === "list" ? go("welcome") : screen === "busy" ? $("b-back").click() : screen !== "working" && send("quit");
+  if (e.key === "Enter" && !e.target.closest("button")) document.querySelector("section:not([hidden]) .go")?.click();
+});
+addEventListener("contextmenu", (e) => e.preventDefault());
+send("ready");
+</script>
+</html>

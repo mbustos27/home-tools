@@ -1,6 +1,6 @@
 [package]
 name = "home-tools"
-version = "0.4.1"
+version = "0.5.0"
 edition = "2024"
 license = "MIT"
 description = "Small local tools for one Windows PC, in one download."
@@ -8,7 +8,7 @@ publish = false
 
 # Each tool keeps its own lock file and builds on its own.
 [workspace]
-exclude = ["tools"]
+exclude = ["tools", "setup"]
 
 [dependencies]
 serde = { version = "1.0.229", features = ["derive"] }

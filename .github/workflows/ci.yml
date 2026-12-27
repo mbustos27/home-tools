@@ -28,6 +28,12 @@ jobs:
       - run: cargo fmt --check
       - run: cargo clippy --all-targets --locked -- -D warnings
       - run: cargo test --locked
+      - name: the installer
+        shell: bash
+        run: |
+          cargo fmt --check --manifest-path setup/Cargo.toml
+          cargo clippy --all-targets --locked --manifest-path setup/Cargo.toml --target-dir target -- -D warnings
+          cargo test --locked --manifest-path setup/Cargo.toml --target-dir target
 
   dependencies:
     name: known security holes
@@ -40,3 +46,7 @@ jobs:
       - uses: EmbarkStudios/cargo-deny-action@bb119f768ea239e765aeaef5769558d4f21213aa # v2.1.5
         with:
           command: check
+      - uses: EmbarkStudios/cargo-deny-action@bb119f768ea239e765aeaef5769558d4f21213aa # v2.1.5
+        with:
+          command: check
+          manifest-path: setup/Cargo.toml

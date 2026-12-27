@@ -102,16 +102,31 @@ jobs:
           if ($missing) { Write-Error "missing: $missing"; exit 1 }
           Rename-Item dist $name
           Compress-Archive -Path $name -DestinationPath "$name.zip"
-          "$((Get-FileHash "$name.zip" -Algorithm SHA256).Hash.ToLower()) *$name.zip" | Out-File -Encoding ascii SHA256SUMS.txt
+          # The installer is a small program with the same zip behind it. Its name has no version, so a link to it stays the same.
+          cargo build --release --locked --manifest-path setup/Cargo.toml --target-dir target
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+          $setup = Start-Process target/release/home-tools-setup.exe -ArgumentList pack, "$name.zip", home-tools-setup.exe -Wait -PassThru
+          if ($setup.ExitCode -ne 0) { exit 1 }
+          # Installs and removes once, in a folder of its own.
+          $try = Join-Path $env:RUNNER_TEMP try
+          $in = Start-Process ./home-tools-setup.exe -ArgumentList --quiet, --try, $try -Wait -PassThru
+          $missing = & "$try/Home Tools/home-tools.exe" list | Select-String 'not in this folder'
+          if ($in.ExitCode -ne 0 -or $missing) { Write-Error "installing failed: $missing"; exit 1 }
+          $out = Start-Process "$try/Home Tools/home-tools-app.exe" -ArgumentList uninstall, --quiet -Wait -PassThru
+          if ($out.ExitCode -ne 0 -or (Test-Path "$try/Home Tools")) { Write-Error 'removing failed'; exit 1 }
+          $sums = foreach ($f in 'home-tools-setup.exe', "$name.zip") { "$((Get-FileHash $f -Algorithm SHA256).Hash.ToLower()) *$f`n" }
+          [IO.File]::WriteAllText("$PWD/SHA256SUMS.txt", -join $sums)
           "ZIP=$name.zip" | Out-File -Append -Encoding utf8 $env:GITHUB_ENV
-      - name: Record where the zip was built
+      - name: Record where the downloads were built
         if: ${{ !github.event.repository.private }}
         uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4
         with:
-          subject-path: ${{ env.ZIP }}
+          subject-path: |
+            ${{ env.ZIP }}
+            home-tools-setup.exe
       - name: Publish
         shell: pwsh
         env:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ github.ref_name }}
-        run: gh release create $env:TAG --draft --title "Home Tools $($env:TAG.TrimStart('v'))" --notes "See CHANGELOG.md for what changed." $env:ZIP SHA256SUMS.txt
+        run: gh release create $env:TAG --draft --title "Home Tools $($env:TAG.TrimStart('v'))" --notes "See CHANGELOG.md for what changed." home-tools-setup.exe $env:ZIP SHA256SUMS.txt
