@@ -38,7 +38,7 @@ they are left as they are; `home-tools config` prints the blocks to add.
 
 ## Find a tool
 
-| What you want to know | Tools |
+| Question | Tools |
 | --- | --- |
 | **[Launcher](#launcher)**<br>Where did I put that? | [Launch&nbsp;Deck](#launch-deck) |
 | **[Money](#money)**<br>What can I spend, and who owes me? | [Budget](#budget) · [Payback](#payback) |
