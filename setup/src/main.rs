@@ -151,6 +151,9 @@ fn run(args: &Args, quiet: bool) -> Result<(), String> {
             let beside = args.has("--beside");
             let given = args.0.get(2).filter(|n| !n.starts_with("--")).cloned();
             let known = open::whose(url);
+            if !beside && known.as_ref().is_some_and(|k| k.2) && win::front_by_title(&known.as_ref().expect("checked").1) {
+                return Ok(());
+            }
             let id = known.as_ref().map_or(format!("port-{port}"), |k| k.0.clone());
             // A page of a part of a tool shows that tool's icon.
             let icon = |of: &str| Some(here.join("icons").join(format!("{of}.ico"))).filter(|i| i.is_file());
@@ -243,7 +246,13 @@ fn open_tool(folder: &str, dir: &Path) -> Result<(), String> {
     let (name, l) = open::find(folder)?;
     let (tx, rx) = std::sync::mpsc::channel();
     let (n, d) = (name.clone(), dir.to_path_buf());
-    if l.port.is_some() && l.opens_itself != Some(true) {
+    let own_window = l.opens_itself == Some(true);
+    // It runs already: its own window comes forward. Without one, for example after it was started with no window, ours shows its page.
+    let up = l.port.is_some_and(open::up);
+    if own_window && up && win::front_by_title(&name) {
+        return Ok(());
+    }
+    if l.port.is_some() && (!own_window || up) {
         if win_can_open() {
             let icon = dir.join("icons").join(format!("{folder}.ico"));
             let own = open::page(folder)?;

@@ -352,21 +352,6 @@ impl Deck {
         }
     }
 
-    /// Shows a tool's page: in the window program from the settings, else in the browser.
-    fn show_page(&mut self, url: &str, name: &str) {
-        let Some((program, rest)) = self.cfg.show_with.split_first() else {
-            return self.open(url);
-        };
-        let program = config::expand(program);
-        match std::process::Command::new(&program).args(rest).args([url, name]).spawn() {
-            Ok(_) => self.hide(),
-            Err(e) => {
-                self.open(url);
-                self.note(&format!("{} did not start: {e}. The page is in the browser.", program.display()));
-            }
-        }
-    }
-
     fn open_today(&mut self, r: today::Row) {
         let Some(t) = self.cfg.tool.get(r.tool) else { return };
         if r.open.starts_with("https://") {
@@ -529,8 +514,10 @@ impl Deck {
                 let t = &self.cfg.tool[n];
                 if t.port != 0 && !t.opens_itself {
                     let url = t.url() + part.trim_start_matches('/');
-                    let name = t.name.clone();
-                    self.show_page(&url, &name);
+                    if let Err(e) = start::show(t, &url) {
+                        self.note(&e);
+                        return true;
+                    }
                 }
                 self.hide();
                 self.note("");

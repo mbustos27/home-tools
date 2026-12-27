@@ -126,7 +126,7 @@ fn command(cmd: &str, rest: &[String]) -> Result<String, String> {
             _ => start::start(t, &log)
                 .and_then(|()| {
                     if t.port != 0 && !t.opens_itself {
-                        win::open(&t.url())
+                        start::show(t, &t.url())
                     } else {
                         Ok(())
                     }

@@ -1,7 +1,9 @@
 # Changelog
 
-## 0.6.1
+## 0.6.2
 
+- Opening a tool that already runs brings its window forward, also with `launch-deck open` and for Game Night. Some of these still
+  opened a browser tab.
 - The installer recognizes its own shortcuts when Windows also knows the folder by a short name (`HOMETO~1`) or through a link. Before,
   an update or a removal could leave old shortcuts there.
 

@@ -295,6 +295,20 @@ pub fn title_bar(hwnd: isize, (r, g, b): (u8, u8, u8)) {
     }
 }
 
+/// Brings a tool's own window to the front, found by its title. False: there is none.
+pub fn front_by_title(title: &str) -> bool {
+    unsafe {
+        let Ok(w) = FindWindowW(PCWSTR::null(), &HSTRING::from(title)) else {
+            return false;
+        };
+        if IsIconic(w).as_bool() {
+            let _ = ShowWindow(w, SW_RESTORE);
+        }
+        let _ = SetForegroundWindow(w);
+        true
+    }
+}
+
 pub fn is_open(class: &str) -> bool {
     unsafe { FindWindowW(&HSTRING::from(class), PCWSTR::null()).is_ok() }
 }

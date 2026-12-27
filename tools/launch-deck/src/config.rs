@@ -76,6 +76,9 @@ pub struct Tool {
     pub wait_seconds: u64,
     /// "Close all tools" leaves it running.
     pub keep_running: bool,
+    /// The settings' `show_with`, put in every tool when they are read.
+    #[serde(skip)]
+    pub show_with: Vec<String>,
 }
 
 impl Tool {
@@ -126,7 +129,10 @@ pub fn expand(p: &str) -> PathBuf {
 }
 
 pub fn parse(text: &str) -> Result<Config, String> {
-    let c: Config = toml::from_str(text).map_err(|e| e.to_string())?;
+    let mut c: Config = toml::from_str(text).map_err(|e| e.to_string())?;
+    for t in &mut c.tool {
+        t.show_with = c.show_with.clone();
+    }
     parse_hotkey(&c.hotkey)?;
     if c.alert_from >= c.alert_until || c.alert_until > 24 {
         return Err("alert_from has to be before alert_until, both from 0 to 24".into());

@@ -8,7 +8,7 @@ use std::time::{Duration, Instant};
 
 const NO_WINDOW: u32 = 0x0800_0000;
 
-fn up(port: u16) -> bool {
+pub fn up(port: u16) -> bool {
     TcpStream::connect_timeout(&SocketAddr::from(([127, 0, 0, 1], port)), Duration::from_millis(150)).is_ok()
 }
 
@@ -50,14 +50,14 @@ pub fn local(url: &str) -> Option<(String, u16)> {
     (port != 0).then(|| (address(port), port))
 }
 
-/// The tool whose page this address belongs to, with its name.
-pub fn whose(url: &str) -> Option<(String, String)> {
+/// The tool whose page this address belongs to: its folder, its name, and whether it has a window of its own.
+pub fn whose(url: &str) -> Option<(String, String, bool)> {
     let mut tools = catalog::load()
         .into_iter()
         .filter(|t| t.launcher.as_ref().is_some_and(|l| l.port.is_some()));
     tools
         .find(|t| page(&t.folder).is_ok_and(|p| url.starts_with(&p)))
-        .map(|t| (t.folder, t.name))
+        .map(|t| (t.folder, t.name, t.launcher.is_some_and(|l| l.opens_itself == Some(true))))
 }
 
 fn address(port: u16) -> String {

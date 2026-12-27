@@ -24,10 +24,22 @@ pub fn ports_up(ports: &[u16]) -> HashSet<usize> {
         .collect()
 }
 
+/// Shows a tool's page: with the window program from the settings, else in the browser.
+pub fn show(t: &Tool, url: &str) -> Result<(), String> {
+    let window = t
+        .show_with
+        .split_first()
+        .map(|(program, rest)| Command::new(crate::config::expand(program)).args(rest).args([url, &t.name]).spawn());
+    if let Some(Ok(_)) = window {
+        return Ok(());
+    }
+    crate::win::open(url)
+}
+
 /// Starts the tool unless its page already answers. An error says why, with the tool's own last line.
 pub fn start(t: &Tool, logs: &Path) -> Result<(), String> {
     if port_up(t.port) {
-        return if t.opens_itself { crate::win::open(&t.url()) } else { Ok(()) };
+        return if t.opens_itself { show(t, &t.url()) } else { Ok(()) };
     }
     let _ = std::fs::create_dir_all(logs);
     let safe: String = t.name.chars().map(|c| if c.is_alphanumeric() { c } else { '-' }).collect();
@@ -101,6 +113,33 @@ mod tests {
         let e = start(&tool(&["no-such-program-here"], 1), &logs).unwrap_err();
         assert!(e.starts_with("Test tool did not start"), "{e}");
         std::fs::remove_dir_all(&logs).unwrap();
+    }
+
+    #[test]
+    fn a_page_goes_to_the_window_program_with_its_address_and_name() {
+        let out = std::env::temp_dir().join(format!("launch-deck-show-{}.txt", std::process::id()));
+        let line = format!("(Set-Content -LiteralPath '{}' -Value ($args -join '|'))", out.display());
+        let ps1 = out.with_extension("ps1");
+        std::fs::write(&ps1, line).unwrap();
+        let mut t = tool(&["x.exe"], 5);
+        t.show_with = [
+            "powershell.exe",
+            "-NoProfile",
+            "-ExecutionPolicy",
+            "Bypass",
+            "-File",
+            &ps1.to_string_lossy(),
+            "page",
+        ]
+        .map(String::from)
+        .to_vec();
+        show(&t, &t.url()).unwrap();
+        let began = Instant::now();
+        while began.elapsed() < Duration::from_secs(20) && std::fs::read_to_string(&out).unwrap_or_default().trim().is_empty() {
+            std::thread::sleep(Duration::from_millis(100));
+        }
+        assert_eq!(std::fs::read_to_string(&out).unwrap().trim(), "page|http://127.0.0.1:5/|Test tool");
+        let _ = (std::fs::remove_file(&out), std::fs::remove_file(&ps1));
     }
 
     #[test]
