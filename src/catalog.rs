@@ -8,6 +8,38 @@ pub const LAUNCHER: &str = "launch-deck";
 #[derive(Deserialize)]
 struct File {
     tool: Vec<Tool>,
+    #[serde(default)]
+    part: Vec<Part>,
+}
+
+/// A folder in `tools/`: what is copied from it, built in it and shipped.
+#[derive(Debug, Clone)]
+pub struct Folder {
+    pub folder: String,
+    pub source: Option<String>,
+    pub krate: Option<String>,
+    pub programs: Vec<String>,
+    pub extra: Vec<String>,
+    pub leave_out: Vec<String>,
+}
+
+/// Source that a tool is built from, kept in a folder of its own. It is not a tool in the list.
+#[derive(Deserialize, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct Part {
+    pub folder: String,
+    /// The folder of the tool it belongs to.
+    pub of: String,
+    pub source: Option<String>,
+    #[serde(rename = "crate")]
+    pub krate: Option<String>,
+    /// Programs it still ships, beside the tool's own.
+    #[serde(default)]
+    pub programs: Vec<String>,
+    #[serde(default)]
+    pub extra: Vec<String>,
+    #[serde(default)]
+    pub leave_out: Vec<String>,
 }
 
 #[derive(Deserialize, Debug)]
@@ -31,6 +63,17 @@ pub struct Tool {
     pub leave_out: Vec<String>,
     pub note: Option<String>,
     pub launcher: Option<Launcher>,
+    /// More launcher entries that run its programs, such as a second list of what is due.
+    #[serde(default)]
+    pub also: Vec<Also>,
+}
+
+#[derive(Deserialize, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct Also {
+    pub name: String,
+    pub about: String,
+    pub launcher: Launcher,
 }
 
 #[derive(Deserialize, Serialize, Debug, Clone)]
@@ -52,8 +95,47 @@ pub struct Launcher {
     pub today: Option<Vec<String>>,
 }
 
+fn file() -> File {
+    toml::from_str(CATALOG).expect("tools.toml is checked by the tests")
+}
+
+/// The tools, each with the programs of its parts.
 pub fn load() -> Vec<Tool> {
-    toml::from_str::<File>(CATALOG).expect("tools.toml is checked by the tests").tool
+    let File { mut tool, part } = file();
+    for p in part {
+        if let Some(t) = tool.iter_mut().find(|t| t.folder == p.of) {
+            t.programs.extend(p.programs);
+        }
+    }
+    tool
+}
+
+#[cfg(test)]
+pub fn parts() -> Vec<Part> {
+    file().part
+}
+
+/// Every folder in `tools/`. A name picks a tool with its parts, or one part.
+pub fn folders(names: &[&str]) -> Vec<Folder> {
+    let File { tool, part } = file();
+    let wanted = |n: &str| names.is_empty() || names.contains(&n);
+    let tools = tool.into_iter().filter(|t| wanted(&t.folder)).map(|t| Folder {
+        folder: t.folder,
+        source: t.source,
+        krate: t.krate,
+        programs: t.programs,
+        extra: t.extra,
+        leave_out: t.leave_out,
+    });
+    let parts = part.into_iter().filter(|p| wanted(&p.folder) || wanted(&p.of)).map(|p| Folder {
+        folder: p.folder,
+        source: p.source,
+        krate: p.krate,
+        programs: p.programs,
+        extra: p.extra,
+        leave_out: p.leave_out,
+    });
+    tools.chain(parts).collect()
 }
 
 pub fn exe(program: &str) -> String {
@@ -78,13 +160,15 @@ pub fn launcher_blocks(tools: &[Tool], bin: &Path) -> String {
     let tool = tools
         .iter()
         .filter(|t| t.programs.iter().all(|p| bin.join(exe(p)).is_file()))
-        .filter_map(|t| {
-            Some(Block {
-                name: &t.name,
-                about: &t.about,
-                dir: dir.clone(),
-                launcher: t.launcher.as_ref()?,
-            })
+        .flat_map(|t| {
+            let own = t.launcher.as_ref().map(|l| (&t.name, &t.about, l));
+            own.into_iter().chain(t.also.iter().map(|a| (&a.name, &a.about, &a.launcher)))
+        })
+        .map(|(name, about, launcher)| Block {
+            name,
+            about,
+            dir: dir.clone(),
+            launcher,
         })
         .collect::<Vec<_>>();
     if tool.is_empty() {

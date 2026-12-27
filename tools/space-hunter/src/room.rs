@@ -207,11 +207,11 @@ mod tests {
 
     #[test]
     fn one_drive_today_within_limit() {
-        let rows = [row("J:", 1000, 500, 0, Some(85)), row("F:", 2000, 150, 300, Some(85))];
+        let rows = [row("D:", 1000, 500, 0, Some(85)), row("F:", 2000, 150, 300, Some(85))];
         assert_eq!(
             verdict(&rows, 300 * G),
             Verdict::One {
-                label: "J:".into(),
+                label: "D:".into(),
                 today: true
             }
         );
@@ -219,9 +219,9 @@ mod tests {
 
     #[test]
     fn past_the_limit_is_said_and_order_does_not_matter() {
-        // This PC on 2026-12-17: J: 452 free (312 under 85%), F: 156 free + 308 from the plan.
+        // This PC on 2026-12-17: D: 452 free (312 under 85%), F: 156 free + 308 from the plan.
         let a = [
-            row("J:", 931, 452, 0, Some(85)),
+            row("D:", 931, 452, 0, Some(85)),
             row("F:", 1863, 156, 308, Some(85)),
             row("G:", 931, 274, 0, Some(85)),
         ];
@@ -232,14 +232,14 @@ mod tests {
         assert_eq!(
             v,
             Verdict::OnePastLimit {
-                label: "J:".into(),
+                label: "D:".into(),
                 today: true
             },
-            "J: holds it today with nothing deleted"
+            "D: holds it today with nothing deleted"
         );
         let t = text(&a, 400 * G);
         assert!(
-            t.contains("J: has 452.0 GB free now. Filling 400.0 GB there puts it at 94% used, past its 85% limit"),
+            t.contains("D: has 452.0 GB free now. Filling 400.0 GB there puts it at 94% used, past its 85% limit"),
             "{t}"
         );
         assert!(t.contains("Room within limits on the other drives"), "{t}");

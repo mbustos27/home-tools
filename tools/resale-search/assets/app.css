@@ -169,8 +169,8 @@ main { max-width: 72rem; margin: 0 auto; padding: 1rem; outline: none; }
 .form-row label.grow { flex: 1 1 12rem; }
 .form-row label.wide { flex: 3 1 16rem; }
 .form-row label.narrow { flex: 0 1 8rem; }
-input, select, button { font: inherit; }
-input, select {
+input, select, textarea, button { font: inherit; }
+input, select, textarea {
   min-height: 2.75rem; padding: .5rem .65rem; border: 1px solid var(--border); border-radius: .5rem;
   background: var(--bg); color: var(--text); width: 100%; min-width: 0;
 }
@@ -233,3 +233,14 @@ a.btn:hover { background: var(--accent-soft); }
 .list li { padding: .6rem 0; border-top: 1px solid var(--border); }
 .list li:first-child { border-top: 0; }
 [hidden] { display: none !important; }
+
+/* TikTok to AliExpress and Temu */
+.drop { border: 1px dashed var(--border); border-radius: .5rem; padding: .75rem; }
+.drop.over { border-color: var(--accent); }
+textarea { width: 100%; }
+.note { margin: 0; padding: .5rem .75rem; border-left: 3px solid var(--accent); }
+.clues { display: grid; grid-template-columns: max-content 1fr; gap: .25rem .75rem; margin: 0; color: var(--muted); }
+.clues dd { margin: 0; overflow-wrap: anywhere; }
+#ladder .grow input { width: 100%; }
+
+.brand .back { margin-right: .75rem; color: inherit; }

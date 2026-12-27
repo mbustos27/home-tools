@@ -249,6 +249,12 @@ impl Backend for BrokenHistory {
     fn mark_deadline_done(&self, id: i64) -> Result<(), String> {
         self.0.mark_deadline_done(id)
     }
+    fn mail_rows(&self) -> Result<crate::MailRows, String> {
+        self.0.mail_rows()
+    }
+    fn mail_change(&self, id: u32, change: &crate::MailChange) -> Result<(), String> {
+        self.0.mail_change(id, change)
+    }
     fn alerts(&self, u: bool) -> Result<Vec<Alert>, String> {
         self.0.alerts(u)
     }
@@ -359,6 +365,20 @@ fn orders_and_shipments_shapes() {
     let ups = ships.iter().find(|s| s["shipment"]["carrier"] == "ups").unwrap();
     assert_eq!(ups["shipment"]["status"], "out-for-delivery");
     assert!(ships.iter().any(|s| s["shipment"]["status"] == "exception"));
+}
+
+#[test]
+fn email_rows_are_put_away_and_brought_back() {
+    let a = app();
+    let ids = |k: &str| -> Vec<u64> { body(&get(&a, "/api/mail"))[k].as_array().unwrap().iter().map(|r| r["id"].as_u64().unwrap()).collect() };
+    assert_eq!((ids("open"), ids("away")), (vec![1, 2, 3], vec![4]));
+    for b in [r#"{"id":1,"action":"done"}"#, r#"{"id":2,"action":"snooze","until":"2030-01-01"}"#, r#"{"id":3,"action":"dismiss"}"#, r#"{"id":4,"action":"reopen"}"#] {
+        assert_eq!(post(&a, "/api/mail/change", b).status, 200, "{b}");
+    }
+    assert_eq!((ids("open"), ids("away")), (vec![4], vec![1, 2, 3]));
+    for b in [r#"{"id":1}"#, r#"{"id":1,"action":"snooze"}"#, r#"{"id":1,"action":"delete"}"#, r#"{"id":-1,"action":"done"}"#] {
+        assert_eq!(post(&a, "/api/mail/change", b).status, 400, "{b}");
+    }
 }
 
 #[test]
@@ -512,6 +532,12 @@ impl Backend for RecordingTracking {
     }
     fn mark_deadline_done(&self, id: i64) -> Result<(), String> {
         self.0.mark_deadline_done(id)
+    }
+    fn mail_rows(&self) -> Result<crate::MailRows, String> {
+        self.0.mail_rows()
+    }
+    fn mail_change(&self, id: u32, change: &crate::MailChange) -> Result<(), String> {
+        self.0.mail_change(id, change)
     }
     fn alerts(&self, u: bool) -> Result<Vec<Alert>, String> {
         self.0.alerts(u)

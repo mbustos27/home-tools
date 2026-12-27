@@ -1,10 +1,10 @@
 <div align="center">
 
-<img alt="A house built from 23 tool icons" src="docs/images/house.svg" width="200">
+<img alt="A house built from 14 tool icons" src="docs/images/house.svg" width="200">
 
 # Home Tools
 
-**23 small tools for a Windows PC, in one download.**<br>Budgeting, shopping, game nights, drive care and reminders.<br>No account. Your data stays on your computer.
+**14 small tools for a Windows PC, in one download.**<br>Budgeting, shopping, game nights, drive care and reminders.<br>No account. Your data stays on your computer.
 
 <a href="../../releases/latest"><img alt="Download for Windows" src="docs/images/download.svg"></a>
 
@@ -12,7 +12,7 @@
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/images/home-dark.webp">
-  <img alt="Budget in front, with 511 dollars left this week, and Drives behind it" src="docs/images/home-light.webp" width="760">
+  <img alt="Budget in front, with 490 dollars left this week, and Drives behind it" src="docs/images/home-light.webp" width="760">
 </picture>
 
 <sub>Everything in these pictures is made up.</sub>
@@ -32,92 +32,85 @@ computer can reach. Commands that move or wipe something show a preview until yo
 <summary>Windows warnings and existing Launch Deck settings</summary>
 
 The programs are not signed, so Windows may warn the first time one runs. If Launch Deck already has settings on this computer,
-they are left as they are; `home-tools config` prints the blocks to add.
+they are left as they are; `home-tools config` prints the blocks to add. Settings written by 0.3.0 name programs that are now part of
+another tool, so replace their `[[tool]]` blocks with the printed ones. Data saved by the older tools is used where it is.
 
 </details>
 
 ## Find a tool
 
-| Question | Tools |
+| Question | Tool |
 | --- | --- |
-| **[Launcher](#launcher)**<br>Where did I put that? | [Launch&nbsp;Deck](#launch-deck) |
-| **[Money](#money)**<br>What can I spend, and who owes me? | [Budget](#budget) · [Payback](#payback) |
-| **[Buying](#buying)**<br>Will it fit, what does it really cost, can it go back? | [Buy&nbsp;Check](#buy-check) · [Gift&nbsp;Check](#gift-check) · [Shop&nbsp;Hub](#shop-hub) · [Resale&nbsp;Search](#resale-search) · [Tok&nbsp;Dupe](#tok-dupe) |
-| **[Games](#games)**<br>What are we playing, and what is this card worth? | [Game&nbsp;Night](#game-night) · [Lane&nbsp;Check](#lane-check) · [Museum&nbsp;Wing](#museum-wing) · [Card&nbsp;Ledger](#card-ledger) |
-| **[Drives and space](#drives-and-space)**<br>Is a drive failing, and what is filling it? | [Library](#library) · [Drives](#drives) · [Space&nbsp;Hunter](#space-hunter) · [Cache&nbsp;Mover](#cache-mover) · [Drive&nbsp;Flipper](#drive-flipper) |
-| **[Health and deadlines](#health-and-deadlines)**<br>Did I take it, and what is due? | [Medication&nbsp;Reminders](#medication-reminders) · [Inbox&nbsp;Ledger](#inbox-ledger) |
-| **[Claude Code and research](#claude-code-and-research)**<br>How do I keep long work going and share it safely? | [Reddit&nbsp;Search](#reddit-search) · [Broadcast](#broadcast) · [Limit&nbsp;Watchdog](#limit-watchdog) · [Release&nbsp;Scrub](#release-scrub) |
+| Where did I put that? | [Launch&nbsp;Deck](#launch-deck) |
+| What can I spend this week? | [Budget](#budget) |
+| Who owes me money? | [Budget](#budget) |
+| What is coming, and what can still go back? | [Shop&nbsp;Hub](#shop-hub) |
+| Will it fit, and what does it really cost? | [Shop&nbsp;Hub](#shop-hub) |
+| Did I take it? | [Medication&nbsp;Reminders](#medication-reminders) |
+| What are we playing tonight? | [Game&nbsp;Night](#game-night) |
+| Which runes, and who am I up against? | [Lane&nbsp;Check](#lane-check) |
+| How do I show off my collection? | [Museum&nbsp;Wing](#museum-wing) |
+| What is this card worth? | [Card&nbsp;Ledger](#card-ledger) |
+| Are my offline books still intact? | [Library](#library) |
+| Is a drive failing? | [Drives](#drives) |
+| What is filling this drive? | [Space&nbsp;Hunter](#space-hunter) |
+| Is this drive ready to sell? | [Drive&nbsp;Flipper](#drive-flipper) |
+| What do people say about it? | [Reddit&nbsp;Search](#reddit-search) |
+| Is this project safe to publish? | [Broadcast](#broadcast) |
 
-## Launcher
+## Every day
 
 ### [Launch Deck](tools/launch-deck)
 
-**Alt+Space opens a search box over your tools, apps, games and folders.** Lists the tools you name in its settings, every Start menu app, Steam and Epic games, and your project folders. It shows which tools are running, starts and stops them, and can list what is due today. It opens no port and contacts nothing.
+**Alt+Space opens a search box over your tools, apps, games and folders.** Lists the tools you name in its settings, every Start menu app, Steam and Epic games, and your project folders. It shows which tools are running, starts and stops them, and can list what is due today. It opens no port.
 
 > **Use it when** you have more programs and folders than you want pinned, and would rather type three letters.
 
-## Money
-
 ### [Budget](tools/budget-peek)
 
-**What is left this week and what was spent, from your bank's CSV or OFX file.** Works out what is left this week after bills and savings, shows what was spent and on what, and lists the bills that come before the next paycheck. Type a price into “If I buy this” to see what it leaves. It reads the file your bank lets you download, so it needs no bank sign-in.
+**What is left this week, what was spent, and who owes you.** Works out what is left this week after bills and savings, shows what was spent and on what, and lists the bills that come before the next paycheck. Type a price into “If I buy this” to see what it leaves. It reads the file your bank lets you download, so it needs no bank sign-in.
 
-**Optional: automatic updates with SimpleFIN.** [SimpleFIN Bridge](https://beta-bridge.simplefin.org) is a separate paid service that connects to your banks, read-only. It listed $1.50 a month or $15 a year, plus tax, in December 2026. A script then loads your purchases, plus balances and paychecks if you set them. It needs a SimpleFIN account, [Node.js](https://nodejs.org), and [one file that is not in the zip](../../../budget-peek/blob/main/tools/simplefin.mjs). Put that file in a folder named `tools` beside `peek.exe`, then follow the [setup steps](../../../budget-peek/blob/main/docs/BANKS.md#paid-simplefin-bridge-for-automatic-updates).
+- **Who owes you** is a page of its own, opened from the top of the budget. It keeps a list of what people owe you and matches it with the Zelle, Venmo, Cash App, PayPal and Apple Cash payments that came in.
+- **Optional: automatic updates with SimpleFIN.** [SimpleFIN Bridge](https://beta-bridge.simplefin.org) is a separate paid service that connects to your banks, read-only. It listed $1.50 a month or $15 a year, plus tax, in December 2026. It needs a SimpleFIN account and [Node.js](https://nodejs.org); the script is in the zip: `node budget-peek-tools/simplefin.mjs setup`. [Setup steps](tools/budget-peek/docs/BANKS.md#paid-simplefin-bridge-for-automatic-updates).
 
 > **Use it when** you want one number before buying something, without giving an app your bank password.
 
-### [Payback](tools/payback)
-
-**Who owes you, who paid you back, and which payments still need sorting.** Keeps a list of what people owe you and matches it with the Zelle, Venmo, Cash App, PayPal and Apple Cash payments that came in. Clear matches settle by themselves; the rest wait for one click.
-
-> **Use it when** you paid for the tickets, the dinner or the trip and people pay you back in pieces.
-
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/images/payback-dark.webp">
-  <img alt="Payback: two people owe 151 dollars, and two payments wait for one click" src="docs/images/payback-light.webp" width="680">
+  <img alt="Who owes you: two people owe 151 dollars, and two payments wait for one click" src="docs/images/payback-light.webp" width="680">
 </picture>
-
-## Buying
-
-### [Buy Check](tools/buy-check)
-
-**What a purchase needs to work with the gear you own.** You list your gear once. Then paste a listing, and it says which cable, bracket, adapter or port is missing, what the whole thing costs with those added, and what to ask the seller. It never signs in and never buys.
-
-> **Use it when** you are about to order a drive bay, monitor, dock or PC part and want it to work the day it arrives.
-
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/images/buy-check-dark.webp">
-  <img alt="Buy Check: a drive enclosure needs two brackets and a power adapter" src="docs/images/buy-check-light.webp" width="680">
-</picture>
-
-### [Gift Check](tools/gift-check)
-
-**Compares gifts across whole store catalogs and plans a gift inside a budget.** Reads a store's public catalog into a searchable list, keeps a price history, and builds a gift within a budget with the store's own size and fit rules checked.
-
-> **Use it when** you know the store and the budget, not the gift.
 
 ### [Shop Hub](tools/shop-hub)
 
-**Packages, price alerts and return deadlines.** Follows packages by tracking number, watches product pages for a target price, ranks the same item across stores by its real total with shipping and codes, and counts down return windows.
+**Packages, prices, deadlines, and checks before you buy.** Follows packages by tracking number, watches product pages for a target price, and ranks the same item across stores by its real total with shipping and codes. It never signs in to a store and never buys.
 
-> **Use it when** you have orders from several stores and want one list of what is coming and what can still go back.
+- **Deadlines:** return windows from your orders, plus trials, renewals and bills from email. It has no access to your mail: an assistant that can read mail hands it the rows.
+- **Will it fit my gear?** opens Buy Check. You list your gear once. Then paste a listing, and it says which cable, bracket, adapter or port is missing and what the whole thing costs with those added.
+- **Gift planner** opens Gift Check. It searches whole store catalogs and builds a gift inside a budget, with the store's own size and fit rules checked.
+- **Secondhand and dupes** opens Resale Search. It makes one search across Depop, Grailed, Poshmark, Mercari, Vinted and eBay, and turns a TikTok caption or screenshot into AliExpress and Temu searches.
+
+> **Use it when** you are about to order something, or have orders from several stores and want one list of what is coming and what can still go back.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/images/shop-hub-dark.webp">
   <img alt="Shop Hub: the same lamp in four stores, ranked by its real total" src="docs/images/shop-hub-light.webp" width="680">
 </picture>
 
-### [Resale Search](tools/resale-search)
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/buy-check-dark.webp">
+  <img alt="Buy Check: a drive enclosure needs two brackets and a power adapter" src="docs/images/buy-check-light.webp" width="680">
+</picture>
 
-**One search across Depop, Grailed, Poshmark, Mercari, Vinted and eBay.** Type an item, size and top price once. It opens the same search on each site, and lists eBay results in its own window when you add an eBay key. Save searches and keep listings to compare by total cost.
+### [Medication Reminders](tools/health-suite)
 
-> **Use it when** you are looking for something used and do not want to fill in six search forms.
+**Dose reminders, refills and appointments, kept on the PC.** A window and a tray icon show when each dose is due, with Taken, Snooze and Skip on the notification. It counts what is left, says when to refill, and keeps appointments. No account, and nothing leaves the PC. It is a reminder, not medical advice.
 
-### [Tok Dupe](tools/tok-dupe)
+> **Use it when** you take something on a schedule and sit at a PC most of the day.
 
-**Turns a TikTok link, text or screenshot into AliExpress and Temu searches.** Pulls the product words out of a caption, a comment or a screenshot (read on your PC) and makes three searches, from exact to broad, that you can edit before opening.
-
-> **Use it when** a video shows something you want and never says what it is called.
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/medications-dark.webp">
+  <img alt="Medications: three made-up medications and their next doses" src="docs/images/medications-light.webp" width="480">
+</picture>
 
 ## Games
 
@@ -171,40 +164,17 @@ they are left as they are; `home-tools config` prints the blocks to add.
 
 ### [Space Hunter](tools/space-hunter)
 
-**What fills a drive, with a ranked plan to free space.** Finds the folders worth acting on, such as caches, build output, old downloads and unfinished installs, says what happens if each is removed, and prints the command. It deletes nothing itself.
+**What fills a drive, a ranked plan to free space, and moving caches elsewhere.** Finds the folders worth acting on, such as caches, build output, old downloads and unfinished installs, says what happens if each is removed, and prints the command. It deletes nothing itself.
 
-> **Use it when** a drive is nearly full and you want to know what is safe to clear first.
+- **Moving caches:** it can move caches that programs rebuild to another drive and leave a link in their place, so the programs notice nothing. Every move is a preview until you say yes, and each can be undone.
 
-### [Cache Mover](tools/cache-mover)
-
-**Moves big caches from a full drive to one with room.** Moves caches that programs can rebuild to another drive and leaves a link in their place, so the programs notice nothing. Every move is a preview until you say yes, and each can be undone.
-
-> **Use it when** your system drive is small and a second drive has room.
+> **Use it when** a drive is nearly full, or your system drive is small and a second drive has room.
 
 ### [Drive Flipper](tools/drive-flipper)
 
 **Tests, wipes and certifies a used drive for resale.** Reads the drive's health and every byte of its surface, wipes it with a checked overwrite, and prints a certificate for the buyer. It refuses the Windows drive and any drive you mark as protected. **A wipe cannot be undone.**
 
 > **Use it when** you are selling or giving away a drive and want proof that it works and is empty.
-
-## Health and deadlines
-
-### [Medication Reminders](tools/health-suite)
-
-**Dose reminders, refills and appointments, kept on the PC.** A window and a tray icon show when each dose is due, with Taken, Snooze and Skip on the notification. It counts what is left, says when to refill, and keeps appointments. No account, and nothing leaves the PC. It is a reminder, not medical advice.
-
-> **Use it when** you take something on a schedule and sit at a PC most of the day.
-
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/images/medications-dark.webp">
-  <img alt="Medications: three made-up medications and their next doses" src="docs/images/medications-light.webp" width="480">
-</picture>
-
-### [Inbox Ledger](tools/inbox-ledger)
-
-**Deadlines hiding in your inbox, told by a Windows notification.** Keeps return windows, free trials, renewals, bills and failed payments in one list and reminds you before each date. It has no access to your mail: an assistant that can read mail hands it the rows.
-
-> **Use it when** a free trial turned into a charge, or a return window closed, because the date was in an email.
 
 ## Claude Code and research
 
@@ -216,21 +186,12 @@ they are left as they are; `home-tools config` prints the blocks to add.
 
 ### [Broadcast](tools/broadcast)
 
-**Dated notes that every Claude Code project reads.** Writes short dated notes into one marked block of Claude Code's user settings, so every project sees them at its next start. Notes can expire by themselves.
+**Notes for every Claude Code project, a check for secrets, and usage limits.** Writes short dated notes into one marked block of Claude Code's user settings, so every project sees them at its next start. Notes can expire by themselves. Its window shows the project folders you list and which have unfinished work.
 
-> **Use it when** you keep telling each project the same thing.
+- **Release check** looks for keys, tokens, email addresses, user folders and words you list, in the files and in the git history if asked. It shows only enough of each to recognize it.
+- **Usage limits** shows what the Limit Watchdog recorded. That program, `lw`, keeps background agents going across Claude Code's usage limits and stops cleanly at a weekly one.
 
-### [Limit Watchdog](tools/limit-watchdog)
-
-**Keeps Claude Code background agents going across usage limits.** Keeps a list of the background agents that were running, waits for the limit to reset, and says which to resume. It stops cleanly at a weekly limit.
-
-> **Use it when** a long run is going overnight and a usage limit would leave it stopped until morning.
-
-### [Release Scrub](tools/release-scrub)
-
-**Finds secrets and personal data in a project before a release.** Looks through the files, and the git history if asked, for keys, tokens, email addresses, user folders, drive letters and words you list. It shows only enough of each to recognize it, and exits with an error so a release script can stop.
-
-> **Use it when** you are about to make a project public.
+> **Use it when** you keep telling each project the same thing, or are about to make a project public.
 
 ## Settings, keys and program names
 
@@ -244,12 +205,8 @@ your own key in their settings; none is included.
 | --- | --- |
 | Launch Deck | `launch-deck` |
 | Budget | `peek` |
-| Payback | `payback` |
-| Buy Check | `buy-personal`, `buy-business`, `buy-check-bg` |
-| Gift Check | `gift-check` |
-| Shop Hub | `shop` |
-| Resale Search | `resale` |
-| Tok Dupe | `tok` |
+| Shop Hub | `shop`, `buy-check-bg` |
+| Medication Reminders | `hs-meds`, `meds`, `hs` |
 | Game Night | `gamenight` |
 | Lane Check | `lane-check` |
 | Museum Wing | `museum-wing` |
@@ -257,14 +214,9 @@ your own key in their settings; none is included.
 | Library | `library`, `library-app` |
 | Drives | `jbod` |
 | Space Hunter | `space-hunter` |
-| Cache Mover | `cache-mover` |
 | Drive Flipper | `drive-flipper` |
-| Medication Reminders | `hs-meds`, `meds`, `hs` |
-| Inbox Ledger | `deadlines` |
 | Reddit Search | `rdt` |
-| Broadcast | `broadcast` |
-| Limit Watchdog | `lw` |
-| Release Scrub | `release-scrub` |
+| Broadcast | `broadcast`, `lw` |
 
 </details>
 
@@ -280,7 +232,8 @@ cargo run -- build space-hunter    # one tool
 <details>
 <summary>How the package is made</summary>
 
-- [tools.toml](tools.toml) names every tool. The list, the launcher settings and the release all come from it.
+- [tools.toml](tools.toml) names every tool. The list, the launcher settings and the release all come from it. A `[[part]]` in it
+  is source that a tool is built from, such as Gift Check for Shop Hub.
 - `tools\` holds a copy of each tool's source, taken from its own repository by `home-tools sync`. Change a tool in its own
   repository, then sync; a change made here is overwritten.
 - `patches\<tool>.patch` is applied to a copy when the tool's own repository does not have that change yet. `~/.home-tools/patches` holds more of them.

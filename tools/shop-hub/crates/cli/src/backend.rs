@@ -7,13 +7,16 @@
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex, MutexGuard};
 
+use inbox_ledger::model::{merchant_key, Item, Kind, Status};
+use inbox_ledger::report::{self, Urgency};
+use inbox_ledger::store;
 use shop_core::jitter::SplitMix64;
 use shop_core::model::{Alert, Deadline, Order, PricePoint, RankedOffer, WatchItem};
 use shop_core::{deadlines, rank, Db};
 use shop_sources::ucp::{CatalogProduct, Ucp};
 use shop_sources::{Clock, Polite, Web};
 use shop_track::Trackers;
-use shop_ui::{Backend, CatalogHit, CheckOutcome, FindHit, KeyStatus, NewWatch, OfferGroup, ShipmentView, TrackingAdded, WatchRow};
+use shop_ui::{Backend, CatalogHit, CheckOutcome, FindHit, KeyStatus, MailChange, MailRow, MailRows, NewWatch, OfferGroup, ShipmentView, TrackingAdded, WatchRow};
 
 use crate::adapters::DbHostState;
 use crate::config::Config;
@@ -187,12 +190,76 @@ impl Backend for LiveBackend {
         lock(&self.db).set_deadline_done(id, true).map_err(|_| format!("No deadline has id {id}."))
     }
 
+    fn mail_rows(&self) -> Result<MailRows, String> {
+        let today = inbox_ledger::ingest::parse_date(&show::local_day(self.now()))?;
+        let ledger = store::load(&store::home()?)?;
+        // Only a return can be in both lists: orders come from the same emails.
+        let mut ours = std::collections::HashSet::new();
+        {
+            let db = lock(&self.db);
+            let names: std::collections::HashMap<_, _> = db.list_orders().map_err(e2s)?.into_iter().map(|o| (o.key, o.merchant)).collect();
+            for d in deadlines::upcoming(&db, &today.to_string(), 3650).map_err(e2s)? {
+                if let Some(m) = d.order_key.as_ref().and_then(|k| names.get(k)) {
+                    ours.insert((merchant_key(m), d.due_on));
+                }
+            }
+        }
+        let row = |it: &Item, away: Option<String>| MailRow {
+            id: it.id,
+            group: match report::urgency(it, today) {
+                Urgency::Now | Urgency::Today | Urgency::Tomorrow => "Now",
+                Urgency::Week => "This week",
+                Urgency::Month => "This month",
+                Urgency::Unknown => "Return window not known",
+                Urgency::Later => "Later",
+                Urgency::Passed => "Date passed",
+                Urgency::Record => "Kept for the record",
+            }
+            .into(),
+            text: report::line(it, today),
+            note: it.note.clone(),
+            link: it.link.clone(),
+            deadline: it.deadline.clone(),
+            away,
+            in_orders: it.kind == Kind::Return && it.deadline.as_ref().is_some_and(|d| ours.contains(&(merchant_key(&it.merchant), d.clone()))),
+        };
+        let open = report::visible(&ledger, today).into_iter().map(|it| row(it, None)).collect();
+        let away = ledger.items.iter().rev().filter(|it| report::hidden(it, today)).map(|it| {
+            let how = match it.status {
+                Status::Done => "done".into(),
+                Status::Dismissed => "dismissed".into(),
+                Status::Open => format!("hidden until {}", it.snoozed_until.as_deref().unwrap_or("")),
+            };
+            row(it, Some(how))
+        });
+        Ok(MailRows { open, away: away.collect() })
+    }
+
+    fn mail_change(&self, id: u32, change: &MailChange) -> Result<(), String> {
+        let home = store::home()?;
+        let status = match change {
+            MailChange::Done => Status::Done,
+            MailChange::Dismiss => Status::Dismissed,
+            MailChange::Reopen => Status::Open,
+            MailChange::Snooze { until } => {
+                let until = inbox_ledger::ingest::parse_date(until)?;
+                // The refusal ends with the command line's flag, which the window has no button for.
+                return store::snooze(&home, id, until, false).map(|_| ()).map_err(|e| e.split("; add --").next().unwrap_or_default().to_string());
+            }
+        };
+        store::set_status(&home, &[id], status).map(|_| ())
+    }
+
     fn alerts(&self, unseen_only: bool) -> Result<Vec<Alert>, String> {
         lock(&self.db).list_alerts(unseen_only).map_err(e2s)
     }
 
     fn mark_alert_seen(&self, id: i64) -> Result<(), String> {
         lock(&self.db).mark_alert_seen(id).map_err(|_| format!("No alert has id {id}."))
+    }
+
+    fn open_tool(&self, tool: &str) -> Result<String, String> {
+        crate::more::open(tool)
     }
 
     fn find(&self, query: &str) -> Result<Vec<FindHit>, String> {

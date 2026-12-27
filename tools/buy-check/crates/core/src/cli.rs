@@ -39,9 +39,8 @@ fn usage(e: Edition) -> String {
     )
 }
 
-pub fn main(edition: Edition) -> i32 {
-    let args: Vec<String> = std::env::args().skip(1).collect();
-    match run(edition, &args) {
+pub fn main(edition: Edition, args: &[String]) -> i32 {
+    match run(edition, args) {
         Ok(text) => {
             print!("{text}");
             0

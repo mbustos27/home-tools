@@ -44,12 +44,17 @@
     <button type="button" role="tab" id="tab-deadlines" aria-controls="panel-deadlines" aria-selected="false" tabindex="-1">Deadlines <span class="tab-count" id="count-deadlines"></span></button>
     <button type="button" role="tab" id="tab-alerts" aria-controls="panel-alerts" aria-selected="false" tabindex="-1">Alerts <span class="tab-count" id="count-alerts"></span></button>
   </nav>
+  <nav class="more" aria-label="More windows">
+    <button type="button" class="quiet" data-tool="gear">Will it fit my gear?</button>
+    <button type="button" class="quiet" data-tool="gift">Gift planner</button>
+    <button type="button" class="quiet" data-tool="resale">Secondhand and dupes</button>
+  </nav>
 </header>
 
 <noscript>
   <p class="noscript">This window runs on its own script, served from this computer, and the browser has scripts turned off.
   The same lists are in the command line: <code>shop track list</code>, <code>shop watch list</code>,
-  <code>shop offers show &lt;group&gt;</code>, <code>shop deadlines</code>, <code>shop alerts</code>.</p>
+  <code>shop offers show &lt;group&gt;</code>, <code>shop deadlines</code>, <code>shop inbox</code>, <code>shop alerts</code>.</p>
 </noscript>
 
 <main id="main" tabindex="-1">
@@ -209,6 +214,11 @@
     <p id="stale-deadlines" class="stale-note" role="status" hidden></p>
     <p id="deadlines-count" class="count-line" role="status"></p>
     <ul id="deadlines-list" class="rows"></ul>
+    <h2 id="mail-title">From your email</h2>
+    <p class="muted small">Returns, trials, renewals, bills and failed payments, with every date.</p>
+    <p id="stale-mail" class="stale-note" role="status" hidden></p>
+    <p id="mail-count" class="count-line" role="status" tabindex="-1"></p>
+    <div id="mail-list"></div>
   </section>
 
   <!-- ALERTS -->

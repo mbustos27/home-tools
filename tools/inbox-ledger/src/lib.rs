@@ -1,5 +1,6 @@
 //! Inbox ledger: deadlines pulled from email, kept in one local file, told by a Windows toast.
 //! The program never reads mail itself. Rows come in through `deadlines ingest` from the daily Gmail scan (see docs/SCAN.md).
+pub mod cli;
 pub mod holidays;
 pub mod ingest;
 pub mod model;

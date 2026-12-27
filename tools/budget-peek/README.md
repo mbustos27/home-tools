@@ -36,6 +36,10 @@ or month before, and which bills come out before the next paycheck.
 - **Private.** One small program, no account. The page is served only to the computer it runs on.
 - **Free to fill.** It reads the files your bank lets you download: Chase, Bank of America, Wells Fargo, Capital One,
   Discover, and OFX, QFX or QBO from any bank.
+- **Or automatic, with SimpleFIN (optional, paid).** Connect your banks at
+  [SimpleFIN Bridge](https://beta-bridge.simplefin.org) and a script loads your purchases, plus balances and paychecks
+  if you set them. It can only read.
+  It listed $1.50 a month or $15 a year, plus tax, in December 2026. [Setup](docs/BANKS.md#paid-simplefin-bridge-for-automatic-updates).
 - **Nothing changes by surprise.** The page only shows numbers unless you turn on [sorting](#sorting-purchases). The `peek`
   commands make the changes, and `peek undo` takes the last one back.
 - **Easy to read.** Light and dark, three text sizes, keyboard and phone width, and no motion when your system asks for none.
@@ -70,7 +74,8 @@ your own budget, and `peek autostart on` has the page ready whenever you sign in
 | `peek ui` | open the page |
 | `peek autostart on` | start it when you sign in; `off` undoes it |
 | `peek show` | the same numbers as text |
-| `peek today` | the bills due in the next 7 days, without amounts; `--json` for a launcher |
+| `peek payback ui` | who owes you, who paid you back, and payments to sort, on a page of their own; `peek help payback` lists the rest, and [payments come from your emails](docs/PAYBACK-SCAN.md) |
+| `peek today` | the bills due in the next 7 days and the payments to sort, without amounts; `--json` for a launcher |
 | `peek spend import FILE FILE ...` | load bank files |
 | `peek spend paid FILE --through DATE` | add up the pay of earlier months, to stand beside their spending |
 | `peek spend months FILE ... --through DATE` | add up earlier months for "Month by month", without keeping their purchases |

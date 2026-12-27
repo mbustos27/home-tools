@@ -21,6 +21,7 @@ pub const CSS: &str = r#"
 body{margin:0;background:var(--bg);color:var(--ink);font:1rem/1.5 system-ui,sans-serif}
 main{max-width:75rem;margin:0 auto;padding:1.5rem 1.25rem}
 header{display:flex;justify-content:space-between;align-items:center;gap:1rem;flex-wrap:wrap}
+nav{display:flex;gap:.25rem 1.25rem;flex-wrap:wrap;margin:.5rem 0} nav a{color:var(--acc);padding:.6rem 0}
 h1{margin:0;font-size:1.75rem} h2{margin:0 0 .5rem} .mute{color:var(--mute);font-size:.9rem;margin:.25rem 0}
 .drives{display:grid;grid-template-columns:repeat(auto-fit,minmax(20rem,1fr));gap:1rem;margin:1.25rem 0}
 .drive{border:1px solid var(--line);border-radius:.6rem;padding:1rem}
@@ -51,7 +52,8 @@ stop.addEventListener('click', async () => {
 });
 "#;
 
-pub fn page(scans: &[DriveScan], ctx: &Ctx, min_bytes: u64, sense: Option<&crate::drives::StorageSense>) -> String {
+/// `move_sections` is what could move and the moves so far, from `caches::page`.
+pub fn page(scans: &[DriveScan], ctx: &Ctx, min_bytes: u64, sense: Option<&crate::drives::StorageSense>, move_sections: &str) -> String {
     let (items, small) = report::plan_items(scans, ctx, min_bytes);
     let mut drives = String::new();
     for ds in scans {
@@ -158,8 +160,9 @@ pub fn page(scans: &[DriveScan], ctx: &Ctx, min_bytes: u64, sense: Option<&crate
         ));
     }
     if !changed.is_empty() {
-        changed = format!("<h2>Changed since the last read</h2>{changed}");
+        changed = format!("<h2 id=changed>Changed since the last read</h2>{changed}");
     }
+    let changed_link = if changed.is_empty() { "" } else { "<a href=#changed>Changes</a> " };
     let sense = sense
         .map(|s| format!("<p class=mute>{}</p>", html(&report::sense_line(s))))
         .unwrap_or_default();
@@ -170,10 +173,12 @@ pub fn page(scans: &[DriveScan], ctx: &Ctx, min_bytes: u64, sense: Option<&crate
 <header><h1>space-hunter</h1><button type=button id=stop>Stop window</button></header>
 <p id=state role=status class=mute>Read {stamp}. This page does not refresh: run the command again for a new read. space-hunter ran none of the commands below.</p>
 <noscript><p class=mute>Copy and Stop need JavaScript. Select a command to copy it; press Ctrl+C in the terminal to stop.</p></noscript>
+<nav aria-label="On this page"><a href=#plan>Reclaim plan</a> <a href=#move>Could move</a> <a href=#moves>Moved</a> {changed_link}<a href=#folders>Folders</a></nav>
 {sense}<div class=drives>{drives}</div>
-<h2>Reclaim plan: {total_gb} GB in {count} items</h2>
+<h2 id=plan>Reclaim plan: {total_gb} GB in {count} items</h2>
 <table><thead><tr><th class=num>GB</th><th>Drive</th><th>Kind</th><th>Changed</th><th>Path and command</th></tr></thead><tbody>{plan}</tbody></table>{not_listed}
-{changed}<h2>Where the space sits</h2>{tops}
+{move_sections}
+{changed}<h2 id=folders>Where the space sits</h2>{tops}
 </main><script src="/app.js"></script></body></html>"#,
         css = CSS,
         total_gb = gb(total),

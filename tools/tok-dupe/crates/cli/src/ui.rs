@@ -15,7 +15,7 @@ use tok_core::offers::{Pending, ProductSearch};
 pub const PORT: u16 = 8792;
 const MARKER: &str = "X-Tok-Dupe";
 const MAX_TEXT: usize = 64 * 1024;
-const MAX_IMAGE: usize = 15 * 1024 * 1024;
+pub const MAX_IMAGE: usize = 15 * 1024 * 1024;
 
 const INDEX: &str = include_str!("../assets/index.html");
 const CSS: &str = include_str!("../assets/app.css");
@@ -127,13 +127,8 @@ impl App {
                 ok((self.craft)(&q.text, q.screen))
             }
             "/api/image" => {
-                let ext = match r.content_type.unwrap_or("").split(';').next().unwrap_or("").trim() {
-                    "image/png" => "png",
-                    "image/jpeg" => "jpg",
-                    "image/webp" => "webp",
-                    "image/bmp" => "bmp",
-                    "image/gif" => "gif",
-                    _ => return err(415, "That file is not a PNG, JPEG, WebP, BMP or GIF image."),
+                let Some(ext) = image_ext(r.content_type.unwrap_or("")) else {
+                    return err(415, "That file is not a PNG, JPEG, WebP, BMP or GIF image.");
                 };
                 if r.body.len() > MAX_IMAGE {
                     return err(413, "The image is larger than 15 MB.");
@@ -146,8 +141,20 @@ impl App {
     }
 }
 
+/// The file ending for an image's content type; None for anything that is not one of these images.
+pub fn image_ext(content_type: &str) -> Option<&'static str> {
+    Some(match content_type.split(';').next().unwrap_or("").trim() {
+        "image/png" => "png",
+        "image/jpeg" => "jpg",
+        "image/webp" => "webp",
+        "image/bmp" => "bmp",
+        "image/gif" => "gif",
+        _ => return None,
+    })
+}
+
 /// Saves the dropped image to a temporary file, reads its text, and removes the file.
-fn ocr_bytes(bytes: &[u8], ext: &str) -> Value {
+pub fn ocr_bytes(bytes: &[u8], ext: &str) -> Value {
     let stamp = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_nanos()).unwrap_or(0);
     let path = std::env::temp_dir().join(format!("tok-dupe-drop-{}-{stamp}.{ext}", std::process::id()));
     if let Err(e) = std::fs::write(&path, bytes) {

@@ -1,6 +1,6 @@
 //! Copies each tool's newest commit into `tools/`, without its history.
 //! What must not ship is named in `~/.home-tools/sync.toml`, which stays on the maintainer's computer.
-use crate::catalog::Tool;
+use crate::catalog::Folder;
 use serde::Deserialize;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
@@ -34,7 +34,7 @@ pub struct Rules {
     replace: Vec<(String, String)>,
 }
 
-pub fn run(tools: &[Tool]) -> Result<(), String> {
+pub fn run(tools: &[Folder]) -> Result<(), String> {
     if !Path::new("tools.toml").is_file() {
         return Err("run sync in the package's source folder".into());
     }
@@ -67,7 +67,7 @@ pub fn run(tools: &[Tool]) -> Result<(), String> {
 }
 
 /// Builds the copy beside the old one and swaps them only when nothing in it must stay home.
-fn one(t: &Tool, repo: &Path, rules: &Rules) -> Result<Vec<String>, String> {
+fn one(t: &Folder, repo: &Path, rules: &Rules) -> Result<Vec<String>, String> {
     let say = |e: std::io::Error| format!("{}: {e}", t.folder);
     let (new, old) = (
         Path::new("tools").join(format!(".new-{}", t.folder)),
@@ -140,7 +140,7 @@ fn one(t: &Tool, repo: &Path, rules: &Rules) -> Result<Vec<String>, String> {
 }
 
 /// Applies `<dir>/<tool>.patch` to the new copy, when there is one.
-fn patch(t: &Tool, dir: &Path) -> Result<(), String> {
+fn patch(t: &Folder, dir: &Path) -> Result<(), String> {
     let patch = dir.join(format!("{}.patch", t.folder));
     if !patch.is_file() {
         return Ok(());

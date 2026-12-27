@@ -17,6 +17,36 @@
       "fingerprint": "cb3b8270667cef27f7525c0ea8b1274c40a345cb255ca87ed943cf33d80910f3"
     },
     {
+      "rule": "pii.email",
+      "path": "tools/budget-peek/src/payback/import.rs",
+      "fingerprint": "1271b188ca5fad7d91fca346f94ff310640f5008775957ceb99ed21d94fa8660"
+    },
+    {
+      "rule": "pii.email",
+      "path": "tools/budget-peek/src/payback/import.rs",
+      "fingerprint": "13662e9c4625c6a09402d27c3ed831e44189e6659d85f7b40d0387c4304f5924"
+    },
+    {
+      "rule": "pii.email",
+      "path": "tools/budget-peek/src/payback/import.rs",
+      "fingerprint": "1d67cf131b829a9f81e34c6b73fde9bdbca5a6241055ce307efa2513bd2c0d44"
+    },
+    {
+      "rule": "pii.email",
+      "path": "tools/budget-peek/src/payback/import.rs",
+      "fingerprint": "773e89d0fbf75ad95a9046cd8f283f23b42ca94ad4b1759284bbfce32d5b92b5"
+    },
+    {
+      "rule": "pii.email",
+      "path": "tools/budget-peek/src/payback/import.rs",
+      "fingerprint": "b302c33be65b7770159cf130ebc0b985a9616f1733d2cb6fdc89984c6db6dfa8"
+    },
+    {
+      "rule": "pii.email",
+      "path": "tools/budget-peek/src/payback/model.rs",
+      "fingerprint": "7f0e03579466e7fcb6b0f1f8737640c501f27511cc0ce64793f476df05e54a33"
+    },
+    {
       "rule": "secret.url-credentials",
       "path": "tools/buy-check/crates/core/src/links.rs",
       "fingerprint": "2ed9e9ac7c346101cee94c0e8d4abda1162c4e130a541bb5abcbc9b80ea79b86"
@@ -657,6 +687,21 @@
       "fingerprint": "aafba66ddb9f05686a2b21f226a59ff857c160e466daaca0b9b211870b71d7b8"
     },
     {
+      "rule": "path.drive-letter",
+      "path": "tools/museum-wing/src/run.rs",
+      "fingerprint": "13ae505763acd8f5352711eb0cbbc73d999e844c879e2e11f825c119ca84860e"
+    },
+    {
+      "rule": "path.drive-letter",
+      "path": "tools/museum-wing/src/run.rs",
+      "fingerprint": "8887eeaa9dc980cd63fe9aeebb73e6583f9590e9083dd577b1abef14f60834f6"
+    },
+    {
+      "rule": "path.drive-letter",
+      "path": "tools/museum-wing/src/run.rs",
+      "fingerprint": "8a65c63b05ce212a651b6da22a9f362d40c0ca1f79773069adb0c64202b4f923"
+    },
+    {
       "rule": "pii.email",
       "path": "tools/payback/src/import.rs",
       "fingerprint": "8ea23bc7f02025ab3aaa01afc4f7aae0ce1b861f11fdd2990f861fd76f34fbd2"
@@ -805,6 +850,81 @@
       "rule": "path.drive-letter",
       "path": "tools/space-hunter/README.md",
       "fingerprint": "2c98aa52265fe2c48bb23692e5c594070a59a2d1c8376f9a2af088576202f411"
+    },
+    {
+      "rule": "path.drive-letter",
+      "path": "tools/space-hunter/src/caches/config.rs",
+      "fingerprint": "f4a957053794d27a0a0f63297ca3e4d0745f5beae6a4e223360195f5b0650613"
+    },
+    {
+      "rule": "path.drive-letter",
+      "path": "tools/space-hunter/src/caches/find.rs",
+      "fingerprint": "19b52598432d92f50092507e4ba0d877fd43d235847428f4887727ed46da4625"
+    },
+    {
+      "rule": "path.drive-letter",
+      "path": "tools/space-hunter/src/caches/find.rs",
+      "fingerprint": "d4d1f5a404d9288d54555f7638061bbfb70ce2a0e2657306e3372b25c4fbf0f6"
+    },
+    {
+      "rule": "path.user-home",
+      "path": "tools/space-hunter/src/caches/find.rs",
+      "fingerprint": "ebb98c76da6bb3a609eb42ab8f0a1ae9543ff2c4362f19c3304b6f9236c46176"
+    },
+    {
+      "rule": "path.drive-letter",
+      "path": "tools/space-hunter/src/caches/ledger.rs",
+      "fingerprint": "7cef82620a18b71cf359da6a1cb0a67b787319791dea171c6227161420820dc6"
+    },
+    {
+      "rule": "path.user-home",
+      "path": "tools/space-hunter/src/caches/ledger.rs",
+      "fingerprint": "a67d99fdeeb56cbf4077de994a8eb07c20b05afcace1d2955fc4b6c0cbf3da29"
+    },
+    {
+      "rule": "path.drive-letter",
+      "path": "tools/space-hunter/src/caches/mod.rs",
+      "fingerprint": "02e2b8ddc5e722e4f6c6a4690abdc33ec27bb862d82c74dfe61a4a50344f2032"
+    },
+    {
+      "rule": "path.drive-letter",
+      "path": "tools/space-hunter/src/caches/mod.rs",
+      "fingerprint": "0655520ae30263b2f2f6455eac832428fcab10e4d3834094fc97e11b9cb07592"
+    },
+    {
+      "rule": "path.user-home",
+      "path": "tools/space-hunter/src/caches/mod.rs",
+      "fingerprint": "5c25dc639788dfe02f56ce3fb99ab51167593b3f3fed94975e2e44fab8fc4a53"
+    },
+    {
+      "rule": "path.drive-letter",
+      "path": "tools/space-hunter/src/caches/mover.rs",
+      "fingerprint": "0eac4c5a5e927223ed2439c0902306cdc8015094ddbfa244c034f5380ab87eb6"
+    },
+    {
+      "rule": "path.drive-letter",
+      "path": "tools/space-hunter/src/caches/mover.rs",
+      "fingerprint": "18bfec5386ca3d3638b96b3847ad796eefeffed8819b66e8a5c9ec92c2c4024b"
+    },
+    {
+      "rule": "path.user-home",
+      "path": "tools/space-hunter/src/caches/mover.rs",
+      "fingerprint": "7bc5e43bca073e0629b1a975df9cd7cff59223ef4742fa4bdfb8463bbc743f9b"
+    },
+    {
+      "rule": "path.drive-letter",
+      "path": "tools/space-hunter/src/caches/page.rs",
+      "fingerprint": "3b6eb07908d0cc1c5b6d28ea57697a2dcb012f7c3a698b4bb086bf462b0d982b"
+    },
+    {
+      "rule": "path.drive-letter",
+      "path": "tools/space-hunter/src/caches/page.rs",
+      "fingerprint": "c11718fcf25dec7e1e54e127a81c3575c12b32f607691e9ccf06e86b2392b295"
+    },
+    {
+      "rule": "path.drive-letter",
+      "path": "tools/space-hunter/src/caches/tempvars.rs",
+      "fingerprint": "29678fd03dfe0a863694a36ab9dfaa960d576ddbf9bab1764df18d529d7fa7b7"
     },
     {
       "rule": "path.drive-letter",

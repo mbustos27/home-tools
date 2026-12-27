@@ -12,6 +12,8 @@ Shop app:
   target, on a real drop, when it is back in stock, and when a store says no.
 - **Best real price.** Offers for one exact product across stores, ranked by the real total
   (code shown on the page, shipping when stated, unknown shipping stays unknown), with reasons.
+- **Gear, gifts and secondhand.** Buy Check, Gift Check and Resale Search open from the window and
+  run as `shop gear`, `shop gift` and `shop resale`, on the same saved data as before.
 - **Returns and warranties.** A return deadline per order (from delivery when known, otherwise
   an estimate from the order date) and a warranty deadline, with reminders 7 and 2 days before.
 
@@ -56,6 +58,10 @@ shop orders ingest orders.json   # written by Claude from your receipt emails (d
 shop orders list
 shop track add 1Z5R89390357567127 [--order order:example-store.com:1001]
 shop deadlines [--days 14]       # and: shop deadlines done <id>
+shop inbox [list]                # deadlines from email; shop inbox help for all of them
+shop gear [--business] ...       # Buy Check: what a purchase needs to work with your gear
+shop gift ...                    # Gift Check: gifts across store catalogs, within a budget
+shop resale ...                  # Resale Search: one search across resale sites
 shop today [--json]              # packages by tomorrow and deadlines within 7 days; --json for a launcher
 
 shop check                       # everything due: watched items, package lookups, reminders

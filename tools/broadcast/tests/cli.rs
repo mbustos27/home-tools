@@ -364,6 +364,19 @@ fn status_reads_branch_uncommitted_count_and_last_commit_from_git() {
     let s = out(&d.run(&["status", "--to", "other"]));
     let row: Vec<&str> = s.lines().last().unwrap().split_whitespace().collect();
     assert_eq!(row[..5], ["other", "other", "main", "2", "2026-12-01"], "{s}");
+    // The newest edit is the files' own date (real time, so only its shape is fixed); the last commit's subject follows.
+    assert!(row[5].len() == 10 && row[5].starts_with("20") && row[5].matches('-').count() == 2, "{s}");
+    assert_eq!(row[6], "one", "{s}");
+    assert!(s.contains("NEWEST EDIT") && s.contains("LAST WORK"), "{s}");
+    // A clean repo has no newest edit, and a long subject is cut to one short line.
+    git(&["add", "-A"]).unwrap();
+    let long = "A very long commit subject that goes on and on past any sensible width for a table";
+    assert!(git(&["commit", "-q", "-m", long]).unwrap().status.success());
+    let s = out(&d.run(&["status", "--to", "other"]));
+    let line = s.lines().last().unwrap();
+    assert!(line.contains("A very long commit subject that goes on and o...") && !line.contains("sensible"), "{s}");
+    let row: Vec<&str> = line.split_whitespace().collect();
+    assert_eq!(row[..6], ["other", "other", "main", "0", "2026-12-01", "A"], "{s}");
 }
 
 #[test]
@@ -399,4 +412,117 @@ fn a_tracked_claude_md_is_never_written_the_note_goes_to_an_ignored_local_file()
     assert!(d.run(&["add", "again", "--to", "tx"]).status.success());
     assert!(d.read("alpha/CLAUDE.local.md").contains("] again"));
     assert!(out(&d.run(&["where", "--to", "tx"])).contains("CLAUDE.local.md  has the notes block"));
+}
+
+/// Asks a running `broadcast ui` for one address over a plain socket; returns the whole answer text.
+fn http_get(port: u16, path: &str, host: &str, marker: bool) -> Option<String> {
+    use std::io::{Read, Write};
+    let mut s = std::net::TcpStream::connect(("127.0.0.1", port)).ok()?;
+    s.set_read_timeout(Some(std::time::Duration::from_secs(10))).ok()?;
+    let extra = if marker { "X-Broadcast: 1\r\n" } else { "" };
+    write!(s, "GET {path} HTTP/1.1\r\nHost: {host}\r\n{extra}Connection: close\r\n\r\n").ok()?;
+    let mut out = String::new();
+    s.read_to_string(&mut out).ok()?;
+    Some(out)
+}
+
+#[test]
+fn ui_serves_the_status_rows_read_only_on_this_machine_and_changes_nothing() {
+    let d = Dev::new();
+    d.run(&["add", "n", "--to", "tx"]);
+    let before = (d.read("alpha/CLAUDE.md"), d.read("beta/CLAUDE.md"), d.read("CLAUDE.md"));
+    // Put together here so this file holds no key-shaped text.
+    let planted = format!("ghp_{}", "aB3dE5fG7h".repeat(4).split_at(36).0);
+    std::fs::write(d.path("alpha/planted.txt"), format!("token {planted}\n")).unwrap();
+    std::fs::create_dir_all(d.path("ledger")).unwrap();
+    std::fs::write(d.path("ledger/a.json"), r#"{"version":2,"session_id":"s","project":"night run","updated":"2026-12-01T02:00:00-08:00"}"#).unwrap();
+    std::fs::write(d.path("ledger/broken.json"), "{").unwrap();
+    let port = {
+        let l = std::net::TcpListener::bind(("127.0.0.1", 0)).unwrap();
+        l.local_addr().unwrap().port()
+    };
+    let mut child = Command::new(env!("CARGO_BIN_EXE_broadcast"))
+        .args(["ui", "--no-open", "--port", &port.to_string()])
+        .env("BROADCAST_FILE", d.t.file())
+        .env("BROADCAST_HUB", d.path("hub/hub.toml"))
+        .env("BROADCAST_TODAY", "2026-12-16")
+        .env("BROADCAST_WORK_LEDGER", d.path("ledger"))
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .spawn()
+        .unwrap();
+    let host = format!("127.0.0.1:{port}");
+    let mut up = false;
+    for _ in 0..50 {
+        if http_get(port, "/", &host, false).is_some_and(|r| r.starts_with("HTTP/1.1 200")) {
+            up = true;
+            break;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(100));
+    }
+    let result = std::panic::catch_unwind(|| {
+        assert!(up, "the window never answered");
+        let page = http_get(port, "/", &host, false).unwrap();
+        assert!(page.contains("Content-Security-Policy") && page.contains("<title>broadcast status</title>"), "{page}");
+        let api = http_get(port, "/api/status", &host, true).unwrap();
+        assert!(api.starts_with("HTTP/1.1 200"), "{api}");
+        let body = api.split("\r\n\r\n").nth(1).unwrap();
+        let v: serde_json::Value = serde_json::from_str(body).unwrap();
+        assert_eq!(v["today"], "2026-12-16");
+        assert_eq!(v["model"], "claude-sonnet-5-5");
+        assert_eq!(v["notes"].as_array().unwrap().len(), 0, "{v}");
+        let tx = v["projects"].as_array().unwrap().iter().find(|p| p["key"] == "tx").unwrap();
+        assert_eq!(tx["name"], "Local Office");
+        let alpha = tx["folders"].as_array().unwrap().iter().find(|f| f["name"] == "alpha").unwrap();
+        assert_eq!(alpha["handoffs"][0], "HANDOFF-2026-12.md");
+        assert_eq!(alpha["notes"], 1);
+        assert!(tx["folders"].as_array().unwrap().iter().any(|f| f["worktree"] == true));
+        // A release check of one listed folder finds the planted key and never shows it whole; other folders are refused.
+        let json = |path: &str| -> serde_json::Value {
+            let r = http_get(port, path, &host, true).unwrap();
+            serde_json::from_str(r.split("\r\n\r\n").nth(1).unwrap()).unwrap()
+        };
+        let v = json("/api/check?folder=alpha");
+        assert!(v["findings"].as_array().unwrap().iter().any(|f| f["path"] == "planted.txt" && f["severity"] == "high"), "{v}");
+        assert!(!v.to_string().contains(&planted), "{v}");
+        assert!(json("/api/check?folder=..%2F")["error"].is_string());
+        let w = json("/api/watchdog");
+        assert_eq!(w["sessions"].as_array().unwrap().len(), 2, "{w}");
+        assert_eq!((w["sessions"][0]["project"].as_str(), w["sessions"][1]["file"].as_str()), (Some("night run"), Some("broken.json")), "{w}");
+        // Only requests addressed to this machine, and only from the page's own script, get data.
+        assert!(http_get(port, "/api/status", &host, false).unwrap().starts_with("HTTP/1.1 403"));
+        assert!(http_get(port, "/api/status", "evil.example", true).unwrap().starts_with("HTTP/1.1 403"));
+    });
+    let _ = child.kill();
+    let _ = child.wait();
+    result.unwrap();
+    assert_eq!((d.read("alpha/CLAUDE.md"), d.read("beta/CLAUDE.md"), d.read("CLAUDE.md")), before);
+}
+
+/// Someone new has no registry file yet; the window opens anyway and says where the file goes.
+#[test]
+fn the_window_opens_before_there_is_a_registry() {
+    let t = Tmp::new(None);
+    let port = std::net::TcpListener::bind(("127.0.0.1", 0)).unwrap().local_addr().unwrap().port();
+    let mut child = Command::new(env!("CARGO_BIN_EXE_broadcast"))
+        .args(["ui", "--no-open", "--port", &port.to_string()])
+        .env("BROADCAST_FILE", t.file())
+        .env("BROADCAST_HUB", t.dir.join("none.toml"))
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .spawn()
+        .unwrap();
+    let host = format!("127.0.0.1:{port}");
+    let mut got = None;
+    for _ in 0..50 {
+        got = http_get(port, "/api/status", &host, true).filter(|r| r.starts_with("HTTP/1.1 200"));
+        if got.is_some() {
+            break;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(100));
+    }
+    let _ = child.kill();
+    let _ = child.wait();
+    let got = got.expect("the window never answered");
+    assert!(got.contains("\"projects\":[]") && got.contains("none.toml"), "{got}");
 }

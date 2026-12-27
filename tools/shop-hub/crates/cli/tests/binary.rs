@@ -270,3 +270,28 @@ fn watch_add_list_and_rm_make_no_requests() {
     assert_eq!(bad.code, 1);
     assert!(bad.err.contains("--every must be 6 to 720"), "{}", bad.err);
 }
+
+/// Buy Check, Gift Check and Resale Search answer as `shop gear`, `shop gift` and `shop resale`, each on its own data folder.
+#[test]
+fn the_other_shopping_tools_run_as_commands() {
+    let dir = tempdir("more");
+    let shop = |args: &[&str]| {
+        let mut c = std::process::Command::new(env!("CARGO_BIN_EXE_shop"));
+        c.env("APPDATA", &dir).env("LOCALAPPDATA", &dir).env("USERPROFILE", &dir).env("HOME", &dir).env("SHOP_HUB_DATA_DIR", &dir);
+        let o = c.args(args).output().unwrap();
+        (o.status.success(), format!("{}{}", String::from_utf8_lossy(&o.stdout), String::from_utf8_lossy(&o.stderr)))
+    };
+    for (args, says) in [
+        (&["gear", "help"][..], "detect [--apply]"),
+        (&["gift", "help"][..], "recipient add"),
+        (&["resale", "--help"][..], "shop resale"),
+    ] {
+        let (ok, text) = shop(args);
+        assert!(ok && text.contains(says), "{args:?}: {text}");
+    }
+    let (ok, text) = shop(&["gift", "recipient", "add", "Sam", "--budget", "40"]);
+    assert!(ok, "{text}");
+    assert!(shop(&["gift", "recipient", "list"]).1.contains("Sam"));
+    assert!(dir.join("gift-check").join("gift.db").exists());
+    let _ = std::fs::remove_dir_all(&dir);
+}

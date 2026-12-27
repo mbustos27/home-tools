@@ -31,6 +31,10 @@ gift_check_core = { path = "../gift-check/crates/core" }
 gift_check_fetch = { path = "../gift-check/crates/fetch" }
 buy_check_core = { path = "../buy-check/crates/core" }
 buy_check_ebay = { path = "../buy-check/crates/ebay" }
+buy_check_ui = { path = "../buy-check/crates/ui" }
+gift-check = { path = "../gift-check/crates/cli" }
+resale-search = { path = "../resale-search" }
+inbox-ledger = { path = "../inbox-ledger" }
 
 shop_core = { path = "crates/core" }
 shop_sources = { path = "crates/sources" }

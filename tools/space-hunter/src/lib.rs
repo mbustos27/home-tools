@@ -1,7 +1,9 @@
 //! space-hunter: finds what is using space on a drive and prints a reclaim plan.
-//! Read-only toward every scanned drive. The only place it writes is its own home folder
+//! Scanning and planning are read-only toward every scanned drive. `move --yes` and `back --yes` (see `caches`)
+//! are the only commands that change one. The only other place it writes is its own home folder
 //! (%SPACE_HUNTER_HOME%, else %USERPROFILE%\.space-hunter).
 
+pub mod caches;
 pub mod changes;
 pub mod config;
 pub mod drives;

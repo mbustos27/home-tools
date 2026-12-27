@@ -46,6 +46,18 @@ broadcast list --to office                  # the project's notes, and which fol
 broadcast paste --to office --copy          # every-project notes, then that project's; expired ones left out
 broadcast where --to office
 broadcast status                            # one row per repo; read-only
+broadcast scrub scan <folder>               # secrets and personal data before a release (release-scrub's commands)
+broadcast watchdog                          # what the usage-limit watchdog recorded; read-only
+broadcast ui [--port 8784] [--no-open]     # status, release check and usage limits on 127.0.0.1; read-only
+```
+
+The registry is a file you write. Without one, notes for every project work, and so do the window's other pages:
+
+```toml
+root = '..\Projects'        # where the folders are, from this file's own folder; the folder above it when left out
+[project.garden]
+claude_ai = "Garden"        # the claude.ai Project's name
+folders = ["garden-app"]
 ```
 
 - One id across the project: a new note takes the next id after the highest in any of its folders.
@@ -54,7 +66,8 @@ broadcast status                            # one row per repo; read-only
 - The block's heading names the project (`## Notes for the Local Office project`).
 - Registry folder names must be plain names under the registry root: no leading `\` or `/`, no `:`, no `..`, no repeats, and case differences count as the same folder.
 - Worktrees (`<repo>-wt\<name>`) follow their main repo: `status` shows them, writes skip them.
-- `status` columns: project, folder, branch, uncommitted files, last commit date, `HANDOFF*.md` files, live notes (`-` no block, `damaged`). Git runs with `--no-optional-locks`, so nothing is written.
+- `status` columns: project, folder, branch, uncommitted files, last commit date, newest edit (the latest file date among the uncommitted files, blank when clean: a dirty repo with an old date is stalled work), last commit subject, `HANDOFF*.md` files, live notes (`-` no block, `damaged`). Git runs with `--no-optional-locks`, so nothing is written.
+- `ui` serves a read-only page on `127.0.0.1` only (default port 8784): cards per folder with the last commit's subject, branch, uncommitted files, newest edit, handoff files and live notes; filter, sort, worktrees off by default. A dirty folder with no edit for 14 days is marked stalled. It answers only requests addressed to itself, from its own page, and only GET; every value is placed in the page as text. Nothing it does writes a file.
 
 ## Reach
 

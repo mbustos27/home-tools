@@ -6,7 +6,7 @@
 //! Dates are counted from today in UTC, so near midnight the page (which uses the local calendar)
 //! may call a delivery "tomorrow".
 
-use crate::{Backend, CatalogHit, CheckOutcome, FindHit, KeyStatus, NewWatch, OfferGroup, ShipmentView, TrackingAdded, WatchRow};
+use crate::{Backend, CatalogHit, CheckOutcome, FindHit, KeyStatus, MailChange, MailRow, MailRows, NewWatch, OfferGroup, ShipmentView, TrackingAdded, WatchRow};
 use shop_core::model::*;
 use std::sync::Mutex;
 
@@ -27,6 +27,7 @@ struct State {
     orders: Vec<Order>,
     shipments: Vec<ShipmentView>,
     deadlines: Vec<Deadline>,
+    mail: Vec<MailRow>,
     alerts: Vec<Alert>,
     keys: Vec<KeyStatus>,
     next_id: i64,
@@ -316,6 +317,22 @@ impl State {
             what: what.into(),
             done: false,
         };
+        let mail_row = |id, group: &str, text: String, deadline: Option<i64>| MailRow {
+            id,
+            group: group.into(),
+            text,
+            note: String::new(),
+            link: String::new(),
+            deadline: deadline.map(date),
+            away: None,
+            in_orders: false,
+        };
+        let mail = vec![
+            mail_row(1, "Now", "Cloud Example (monthly plan): payment of $12.00 failed".into(), None),
+            mail_row(2, "This week", "Video Example (trial) $15.99: trial ends in 4 days".into(), Some(4)),
+            mail_row(3, "Return window not known", "Shoes Example (sandals): return window no date".into(), None),
+            MailRow { away: Some("done".into()), ..mail_row(4, "Date passed", "Power Example $84.10: bill due 3 days ago".into(), Some(-3)) },
+        ];
         let deadlines = vec![
             dl(1, o5, DeadlineKind::Return, 2, false, "Wool blanket, queen"),
             dl(2, o2, DeadlineKind::PriceAdjust, 5, false, "Trail running shoe"),
@@ -351,6 +368,7 @@ impl State {
             orders,
             shipments,
             deadlines,
+            mail,
             alerts,
             keys,
             next_id: 100,
@@ -552,6 +570,23 @@ impl Backend for FakeBackend {
         let mut s = self.lock()?;
         let d = s.deadlines.iter_mut().find(|d| d.id == id).ok_or_else(|| format!("No deadline has id {id}."))?;
         d.done = true;
+        Ok(())
+    }
+
+    fn mail_rows(&self) -> Result<MailRows, String> {
+        let (open, away) = self.lock()?.mail.iter().cloned().partition(|r| r.away.is_none());
+        Ok(MailRows { open, away })
+    }
+
+    fn mail_change(&self, id: u32, change: &MailChange) -> Result<(), String> {
+        let mut s = self.lock()?;
+        let r = s.mail.iter_mut().find(|r| r.id == id).ok_or_else(|| format!("there is no row {id}"))?;
+        r.away = match change {
+            MailChange::Done => Some("done".into()),
+            MailChange::Dismiss => Some("dismissed".into()),
+            MailChange::Reopen => None,
+            MailChange::Snooze { until } => Some(format!("hidden until {until}")),
+        };
         Ok(())
     }
 

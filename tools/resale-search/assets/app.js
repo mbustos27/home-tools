@@ -2,7 +2,7 @@
 "use strict";
 
 const $ = (id) => document.getElementById(id);
-const S = { state: null, search: null, name: null, run: 0 };
+const S = { state: null, search: null, name: null, run: 0, shots: [], dupe: 0 };
 
 function el(tag, attrs, ...kids) {
   const e = document.createElement(tag);
@@ -16,10 +16,10 @@ function el(tag, attrs, ...kids) {
   return e;
 }
 
-async function api(path, body) {
+async function api(path, body, type) {
   let r;
   try {
-    r = await fetch(path, { method: "POST", headers: { "X-Resale-Search": "1", "Content-Type": "application/json" }, body: JSON.stringify(body || {}) });
+    r = await fetch(path, { method: "POST", headers: { "X-Resale-Search": "1", "Content-Type": type || "application/json" }, body: type ? body : JSON.stringify(body || {}) });
   } catch (_) {
     throw new Error("The program is not running. Start it again with: resale ui");
   }
@@ -170,7 +170,88 @@ function render(v) {
   $("kept").replaceChildren(...(v.kept.length ? v.kept.map(keptRow) : [el("li", { class: "empty", text: "Nothing kept yet." })]));
 }
 
+/* ---------- TikTok to AliExpress and Temu ---------- */
+
+const RUNG = { Exact: "All the strongest words and sizes", Trait: "Fewer words, for more results", Broad: "Just the kind of item" };
+const ali = (q) => "https://www.aliexpress.com/wholesale?SearchText=" + encodeURIComponent(q.trim());
+const temu = (q) => "https://www.temu.com/search_result.html?search_key=" + encodeURIComponent(q.trim());
+
+async function addShots(files) {
+  const run = S.dupe;
+  await Promise.all([...files].map(async (f) => {
+    const row = el("li", { text: `${f.name}: reading…` });
+    $("shot-list").append(row);
+    try {
+      const t = (await api("/api/image", f, f.type || "application/octet-stream")).text.trim();
+      if (run !== S.dupe) return;
+      if (t) S.shots.push(t);
+      row.textContent = `${f.name}: ${t ? t.replace(/\s+/g, " ").slice(0, 120) : "no text found."}`;
+    } catch (e) {
+      row.textContent = `${f.name}: ${e.message}`;
+    }
+  }));
+}
+
+function rung(r) {
+  const input = el("input", { value: r.query, "aria-label": `${r.name} search words`, spellcheck: "false" });
+  const a = el("a", { class: "btn", href: ali(r.query), ...ext, text: "AliExpress" });
+  const t = el("a", { class: "btn", href: temu(r.query), ...ext, text: "Temu" });
+  input.addEventListener("input", () => { a.href = ali(input.value); t.href = temu(input.value); });
+  const resale = el("button", { type: "button", class: "secondary", text: "Resale sites", "aria-label": `Search resale sites for the ${r.name} words`, click: act("status", async () => {
+    $("words").value = input.value.trim();
+    await find();
+  }) });
+  return el("li", { class: "row" },
+    el("div", { class: "grow" }, el("p", { class: "muted small", text: `${r.name}: ${RUNG[r.name] || ""}` }), input),
+    el("div", { class: "actions" }, a, t, resale));
+}
+
+async function dupe() {
+  const run = ++S.dupe;
+  const v = await api("/api/dupe", { text: $("paste").value, screen: S.shots });
+  if (run !== S.dupe) return;
+  const c = v.craft;
+  const notes = v.notes.map((n) => el("p", { class: "small", text: n }));
+  for (const u of c.items) notes.push(el("p", {}, "AliExpress item linked: ", el("a", { href: u, ...ext, text: u })));
+  if (!c.ladder.length) notes.push(el("p", { class: "note", text: "No product words found. A TikTok video link has none in it: the share text, the caption, a comment that names the item or a screenshot does." }));
+  for (const [brand] of c.brands) notes.push(el("p", { class: "note", text: `Brand item (${brand}). These listings are not from the brand.` }));
+  if (c.safety) notes.push(el("p", { class: "note", text: "Chargers, batteries, heaters, kids' items and cosmetics on these sites often lack US safety marks." }));
+  $("dupe-notes").replaceChildren(...notes);
+  $("ladder").replaceChildren(...c.ladder.map(rung));
+  const facts = [["Sizes", c.specs], ["Price mentioned", c.prices], ["Category", c.hints]].filter((x) => x[1].length);
+  $("clues").replaceChildren(...[...c.clues.map((l) => [l.label, l.words]), ...facts].flatMap(([k, w]) => [el("dt", { text: k }), el("dd", { text: w.join(k === "Sizes" ? ", " : " ") })]));
+  $("dupe-out").hidden = false;
+  say("dupe-status", "");
+  const first = document.querySelector("#ladder input");
+  if (first) first.focus();
+}
+
+function wireDupe() {
+  $("dupe-form").addEventListener("submit", act("dupe-status", dupe));
+  $("paste").addEventListener("keydown", (e) => { if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) act("dupe-status", dupe)(e); });
+  $("dupe-clear").addEventListener("click", () => {
+    S.dupe++;
+    S.shots = [];
+    $("paste").value = $("shots").value = "";
+    $("shot-list").replaceChildren();
+    $("dupe-out").hidden = true;
+    say("dupe-status", "");
+    $("paste").focus();
+  });
+  $("shots").addEventListener("change", (e) => addShots(e.target.files));
+  const drop = $("drop");
+  drop.addEventListener("dragover", (e) => { e.preventDefault(); drop.classList.add("over"); });
+  drop.addEventListener("dragleave", () => drop.classList.remove("over"));
+  const pictures = (l) => [...(l || [])].filter((f) => f.type.startsWith("image/"));
+  drop.addEventListener("drop", (e) => { e.preventDefault(); drop.classList.remove("over"); addShots(pictures(e.dataTransfer.files)); });
+  document.addEventListener("paste", (e) => {
+    const p = pictures(e.clipboardData && e.clipboardData.files);
+    if (p.length) { e.preventDefault(); addShots(p); }
+  });
+}
+
 document.addEventListener("DOMContentLoaded", async () => {
+  wireDupe();
   applyPrefs();
   for (const [id, key] of [["pref-theme", "theme"], ["pref-size", "size"]]) {
     $(id).addEventListener("change", (e) => { localStorage.setItem("resale-search." + key, e.target.value); applyPrefs(); });
@@ -215,4 +296,15 @@ document.addEventListener("DOMContentLoaded", async () => {
     render(v);
   })();
   $("words").focus();
+});
+
+// Opened from another tool's window (?back=its port): a link back to it. Only a port on this PC is taken.
+document.addEventListener("DOMContentLoaded", () => {
+  const port = /^\d{4,5}$/.exec(new URLSearchParams(location.search).get("back") || "");
+  if (!port) return;
+  const a = document.createElement("a");
+  a.href = "http://127.0.0.1:" + port[0] + "/";
+  a.textContent = "\u2190 Back";
+  a.className = "back";
+  document.querySelector(".brand").prepend(a);
 });

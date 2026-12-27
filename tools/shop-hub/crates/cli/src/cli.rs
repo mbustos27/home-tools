@@ -34,6 +34,30 @@ pub enum Cmd {
     Track(TrackCmd),
     /// Return and warranty deadlines.
     Deadlines(DeadlinesArgs),
+    /// Deadlines from email: returns, trials, renewals, bills. The same commands as `deadlines` (shop inbox help).
+    #[command(disable_help_flag = true, disable_help_subcommand = true)]
+    Inbox {
+        #[arg(trailing_var_arg = true, allow_hyphen_values = true)]
+        args: Vec<String>,
+    },
+    /// What a purchase needs to work with the gear you own (shop gear help). --business first for the business list.
+    #[command(disable_help_flag = true, disable_help_subcommand = true)]
+    Gear {
+        #[arg(trailing_var_arg = true, allow_hyphen_values = true)]
+        args: Vec<String>,
+    },
+    /// Gifts across store catalogs, within a budget (shop gift help).
+    #[command(disable_help_flag = true, disable_help_subcommand = true)]
+    Gift {
+        #[arg(trailing_var_arg = true, allow_hyphen_values = true)]
+        args: Vec<String>,
+    },
+    /// One search across resale sites, and searches from a caption or screenshot (shop resale help).
+    #[command(disable_help_flag = true, disable_help_subcommand = true)]
+    Resale {
+        #[arg(trailing_var_arg = true, allow_hyphen_values = true)]
+        args: Vec<String>,
+    },
     /// Packages arriving by tomorrow and deadlines in the next 7 days, at most three, for a launcher to show.
     Today {
         #[arg(long)]

@@ -2,6 +2,7 @@ use broadcast::hub::{Folder, Hub, Project, default_hub_path};
 use broadcast::{Doc, Error, Note, Scope, check_until, clean_text, diff, fmt_date, parse_user_date};
 use chrono::NaiveDate;
 use clap::{Parser, Subcommand};
+mod ui;
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
@@ -83,6 +84,23 @@ enum Cmd {
     Where,
     /// One row per repo in the registry: project, folder, branch, uncommitted, last commit, handoff, notes. Read-only.
     Status,
+    /// Look for secrets and personal data before a release: `broadcast scrub scan <folder>` (release-scrub's own commands)
+    #[command(disable_help_flag = true)]
+    Scrub {
+        #[arg(trailing_var_arg = true, allow_hyphen_values = true)]
+        args: Vec<std::ffi::OsString>,
+    },
+    /// What the usage-limit watchdog recorded for each session, newest first. Read-only.
+    Watchdog,
+    /// A read-only window on the same rows, served on this machine only (default http://127.0.0.1:8784/)
+    Ui {
+        /// Port to listen on (127.0.0.1 only)
+        #[arg(long, default_value_t = ui::DEFAULT_PORT)]
+        port: u16,
+        /// Do not open the page in the default browser
+        #[arg(long)]
+        no_open: bool,
+    },
 }
 
 fn date_arg(s: &str) -> Result<NaiveDate, String> {
@@ -197,6 +215,27 @@ fn run(cli: Cli) -> Result<(), Fail> {
     let path = cli.file.unwrap_or_else(default_file);
     let today = today();
     let cmd = cli.cmd.unwrap_or(Cmd::List);
+    if matches!(cmd, Cmd::Watchdog) {
+        let all = ui::ledgers();
+        for (path, l) in &all {
+            match l {
+                Ok(l) => println!("{}", lw::engine::summary(l, &path.display().to_string())),
+                Err(e) => println!("{e}\n"),
+            }
+        }
+        if all.is_empty() {
+            println!("The watchdog has no records.");
+        }
+        return Ok(());
+    }
+    if let Cmd::Ui { port, no_open } = cmd {
+        // The window also has pages that need no registry, so a missing one is an empty list there.
+        let hub = match cli.hub {
+            None if !default_hub_path().exists() => Hub::none(default_hub_path()),
+            flag => load_hub(flag)?,
+        };
+        return ui::serve(hub, path, port, !no_open).map_err(Fail::File);
+    }
     if matches!(cmd, Cmd::Status) {
         let hub = load_hub(cli.hub)?;
         let only = cli.to.as_deref().map(|k| hub.project(k).cloned()).transpose().map_err(Fail::Usage)?;
@@ -266,7 +305,7 @@ fn run(cli: Cli) -> Result<(), Fail> {
             let b = backup_path(&path);
             println!("Backup: {}{}", b.display(), if b.exists() { "" } else { " (none yet)" });
         }
-        Cmd::Status => unreachable!("handled above"),
+        Cmd::Status | Cmd::Ui { .. } | Cmd::Scrub { .. } | Cmd::Watchdog => unreachable!("handled above"),
     }
     Ok(())
 }
@@ -434,7 +473,7 @@ fn run_project(hub: &Hub, project: &Project, cmd: Cmd, user_file: &Path, today: 
             }
             Ok(())
         }
-        Cmd::Status => unreachable!("handled before"),
+        Cmd::Status | Cmd::Ui { .. } | Cmd::Scrub { .. } | Cmd::Watchdog => unreachable!("handled before"),
     }
 }
 
@@ -556,14 +595,63 @@ struct Row {
     branch: String,
     dirty: String,
     last: String,
+    /// Date of the newest uncommitted edit: a dirty repo with an old date is stalled work.
+    edited: String,
+    /// Subject of the last commit, cut to fit.
+    work: String,
     handoff: String,
     notes: String,
+    // Beyond the table: what the window shows.
+    worktree: bool,
+    subject: String,
+    edited_days: Option<i64>,
+    handoffs: Vec<String>,
+    /// Live notes in the folder's file; None when it has no notes block.
+    notes_live: Option<usize>,
+    damaged: bool,
 }
 
 fn git(dir: &Path, args: &[&str]) -> Option<String> {
     // --no-optional-locks: status never refreshes the index, so this stays read-only.
     let o = std::process::Command::new("git").arg("-C").arg(dir).arg("--no-optional-locks").args(args).stdin(std::process::Stdio::null()).output().ok()?;
     o.status.success().then(|| String::from_utf8_lossy(&o.stdout).trim_end().to_string())
+}
+
+const WORK_WIDTH: usize = 48;
+
+/// Cuts text to `max` characters with a plain `...`, so a Windows console of any code page shows it.
+fn shorten(text: &str, max: usize) -> String {
+    let text = one_line(text);
+    if text.chars().count() <= max {
+        return text;
+    }
+    let cut: String = text.chars().take(max - 3).collect();
+    format!("{}...", cut.trim_end())
+}
+
+fn one_line(text: &str) -> String {
+    text.split_whitespace().collect::<Vec<_>>().join(" ")
+}
+
+fn fmt_iso(d: NaiveDate) -> String {
+    d.format("%Y-%m-%d").to_string()
+}
+
+/// The newest modification date among the files git lists as changed or untracked. Read-only.
+fn newest_edit(dir: &Path) -> Option<NaiveDate> {
+    let list = git(dir, &["status", "--porcelain", "-z", "--untracked-files=all"])?;
+    let mut parts = list.split('\0').filter(|p| !p.is_empty());
+    let mut newest: Option<std::time::SystemTime> = None;
+    while let Some(entry) = parts.next() {
+        let (code, path) = entry.split_at(entry.char_indices().nth(3).map_or(entry.len(), |(i, _)| i));
+        if code.starts_with('R') || code.starts_with('C') || code[1..].starts_with('R') || code[1..].starts_with('C') {
+            parts.next(); // a rename or copy lists its old name next
+        }
+        if let Ok(t) = std::fs::metadata(dir.join(path)).and_then(|m| m.modified()) {
+            newest = newest.max(Some(t));
+        }
+    }
+    newest.map(|t| chrono::DateTime::<chrono::Local>::from(t).date_naive())
 }
 
 fn status_row(project: &Project, f: &Folder, today: NaiveDate) -> Row {
@@ -573,8 +661,16 @@ fn status_row(project: &Project, f: &Folder, today: NaiveDate) -> Row {
         branch: String::new(),
         dirty: String::new(),
         last: String::new(),
+        edited: String::new(),
+        work: String::new(),
         handoff: String::new(),
         notes: String::new(),
+        worktree: f.worktree,
+        subject: String::new(),
+        edited_days: None,
+        handoffs: Vec::new(),
+        notes_live: None,
+        damaged: false,
     };
     if !f.path.is_dir() {
         row.branch = "(missing)".into();
@@ -588,6 +684,13 @@ fn status_row(project: &Project, f: &Folder, today: NaiveDate) -> Row {
         };
         row.dirty = git(&f.path, &["status", "--porcelain"]).map_or("?".into(), |s| s.lines().count().to_string());
         row.last = git(&f.path, &["log", "-1", "--format=%cs"]).filter(|s| !s.is_empty()).unwrap_or_else(|| "none".into());
+        row.subject = git(&f.path, &["log", "-1", "--format=%s"]).map(|s| one_line(&s)).unwrap_or_default();
+        row.work = shorten(&row.subject, WORK_WIDTH);
+        if row.dirty != "0" {
+            let edit = newest_edit(&f.path);
+            row.edited = edit.map(fmt_iso).unwrap_or_default();
+            row.edited_days = edit.map(|d| (today - d).num_days());
+        }
     } else {
         row.branch = "(no git)".into();
     }
@@ -603,16 +706,52 @@ fn status_row(project: &Project, f: &Folder, today: NaiveDate) -> Row {
         .collect();
     handoffs.sort();
     row.handoff = handoffs.join(", ");
+    row.handoffs = handoffs;
     let claude = notes_path(&f.path);
     row.notes = match std::fs::read(&claude) {
         Err(_) => "-".into(),
         Ok(bytes) => match String::from_utf8(bytes).ok().map(|s| Doc::parse(&s)) {
-            Some(Ok(d)) if d.has_block() => d.live(today).len().to_string(),
+            Some(Ok(d)) if d.has_block() => {
+                row.notes_live = Some(d.live(today).len());
+                d.live(today).len().to_string()
+            }
             Some(Ok(_)) => "-".into(),
-            _ => "damaged".into(),
+            _ => {
+                row.damaged = true;
+                "damaged".into()
+            }
         },
     };
     row
+}
+
+/// Every registry folder's row, each with the project it belongs to. Git is asked about many folders at once: one
+/// after another, about ninety repos take ten seconds.
+fn status_rows(hub: &Hub, only: Option<&Project>, today: NaiveDate) -> Vec<(Project, Row)> {
+    const WORKERS: usize = 8;
+    let mut jobs: Vec<(Project, Folder)> = Vec::new();
+    for p in hub.projects.iter().filter(|p| only.is_none_or(|o| o.key == p.key)) {
+        for f in hub.status_folders(p) {
+            jobs.push((p.clone(), f));
+        }
+    }
+    let next = std::sync::atomic::AtomicUsize::new(0);
+    let done = std::sync::Mutex::new(Vec::with_capacity(jobs.len()));
+    std::thread::scope(|scope| {
+        for _ in 0..WORKERS.min(jobs.len().max(1)) {
+            scope.spawn(|| {
+                loop {
+                    let i = next.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+                    let Some((p, f)) = jobs.get(i) else { break };
+                    let row = status_row(p, f, today);
+                    done.lock().unwrap().push((i, p.clone(), row));
+                }
+            });
+        }
+    });
+    let mut done = done.into_inner().unwrap();
+    done.sort_by_key(|(i, _, _)| *i);
+    done.into_iter().map(|(_, p, r)| (p, r)).collect()
 }
 
 fn status(hub: &Hub, only: Option<&Project>, user_file: &Path, today: NaiveDate) -> Result<(), Fail> {
@@ -625,24 +764,33 @@ fn status(hub: &Hub, only: Option<&Project>, user_file: &Path, today: NaiveDate)
         Ok(Err(e)) => println!("Every-project notes: {}: {e}", user_file.display()),
         Err(f) => println!("Every-project notes: {}", fail_text(f)),
     }
-    let mut rows = vec![Row {
+    let head = Row {
         project: "PROJECT".into(),
         folder: "FOLDER".into(),
         branch: "BRANCH".into(),
         dirty: "UNCOMMITTED".into(),
         last: "LAST COMMIT".into(),
+        edited: "NEWEST EDIT".into(),
+        work: "LAST WORK".into(),
         handoff: "HANDOFF".into(),
         notes: "NOTES".into(),
-    }];
-    for p in hub.projects.iter().filter(|p| only.is_none_or(|o| o.key == p.key)) {
-        for f in hub.status_folders(p) {
-            rows.push(status_row(p, &f, today));
-        }
-    }
+        worktree: false,
+        subject: String::new(),
+        edited_days: None,
+        handoffs: Vec::new(),
+        notes_live: None,
+        damaged: false,
+    };
+    let mut rows = vec![head];
+    rows.extend(status_rows(hub, only, today).into_iter().map(|(_, r)| r));
     let w = |get: fn(&Row) -> &str| rows.iter().map(|r| get(r).chars().count()).max().unwrap_or(0);
-    let (wp, wf, wb, wd, wl, wh) = (w(|r| &r.project), w(|r| &r.folder), w(|r| &r.branch), w(|r| &r.dirty), w(|r| &r.last), w(|r| &r.handoff));
+    let (wp, wf, wb, wd, wl, we, ww, wh) =
+        (w(|r| &r.project), w(|r| &r.folder), w(|r| &r.branch), w(|r| &r.dirty), w(|r| &r.last), w(|r| &r.edited), w(|r| &r.work), w(|r| &r.handoff));
     for r in &rows {
-        let line = format!("{:<wp$}  {:<wf$}  {:<wb$}  {:>wd$}  {:<wl$}  {:<wh$}  {}", r.project, r.folder, r.branch, r.dirty, r.last, r.handoff, r.notes);
+        let line = format!(
+            "{:<wp$}  {:<wf$}  {:<wb$}  {:>wd$}  {:<wl$}  {:<we$}  {:<ww$}  {:<wh$}  {}",
+            r.project, r.folder, r.branch, r.dirty, r.last, r.edited, r.work, r.handoff, r.notes
+        );
         println!("{}", line.trim_end());
     }
     Ok(())
@@ -670,7 +818,11 @@ fn to_clipboard(_: &str) -> Result<(), Fail> {
 }
 
 fn main() -> ExitCode {
-    match run(Cli::parse()) {
+    let cli = Cli::parse();
+    if let Some(Cmd::Scrub { args }) = cli.cmd {
+        return ExitCode::from(release_scrub::main_entry(args, "broadcast scrub"));
+    }
+    match run(cli) {
         Ok(()) => ExitCode::SUCCESS,
         Err(Fail::Note(e @ Error::NoSuchNote(_))) => {
             eprintln!("broadcast: {e}");

@@ -123,6 +123,7 @@ pub fn run(cli: Cli, env: &Env, out: Out) -> Result<(), String> {
         Cmd::Restore { copy, yes } => w(out, copies::command(&env.db_path(), "watch_items", copy.as_deref(), yes, "shop")?),
         Cmd::Keys(KeysCmd::Status { json }) => keys_status(json, env, out),
         Cmd::Toasts(c) => toasts(c, env, out),
+        Cmd::Inbox { .. } | Cmd::Gear { .. } | Cmd::Gift { .. } | Cmd::Resale { .. } => Err("this command is run by the shop binary itself".into()),
         Cmd::Ui(_) => Err("the window is started by the shop binary itself".into()),
     }
 }

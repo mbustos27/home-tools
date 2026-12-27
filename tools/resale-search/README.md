@@ -11,6 +11,13 @@ resale find ... --pictures                           # one Google Images page co
 resale keep <listing link> --price 35 --shipping 7   # then: resale kept
 ```
 
+## From TikTok to AliExpress and Temu
+
+`resale dupe <link, words or screenshot files>` turns a TikTok link with its share text, a caption, a comment or a
+screenshot into three searches, specific to broad. `resale dupe` alone reads pasted lines. The window has the same,
+and can use the words on the resale sites too. TikTok, AliExpress and Temu pages are never loaded; screenshots are read
+by the OCR built into Windows. This is the tok-dupe tool, carried here.
+
 `saved`, `forget`, `drop`, `undo` and `sites` do the rest. `undo` also brings the lists back when `data.json` is damaged. `find`, `run`, `saved` and `kept` take `--json`.
 
 ## What each site gets

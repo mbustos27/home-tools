@@ -89,13 +89,55 @@ pub trait Backend: Send + Sync {
     /// Open (not done) deadlines due from today through today + `days`, soonest first.
     fn deadlines(&self, days: u32) -> Result<Vec<Deadline>, String>;
     fn mark_deadline_done(&self, id: i64) -> Result<(), String>;
+    /// What email says is due (Inbox Ledger's file), most urgent first, then the rows put away.
+    fn mail_rows(&self) -> Result<MailRows, String>;
+    fn mail_change(&self, id: u32, change: &MailChange) -> Result<(), String>;
     /// Alerts, newest first: only unseen ones when `unseen_only`.
     fn alerts(&self, unseen_only: bool) -> Result<Vec<Alert>, String>;
     fn mark_alert_seen(&self, id: i64) -> Result<(), String>;
     /// A live product search (Shopify Global Catalog). The results are shown, never stored.
     fn find(&self, query: &str) -> Result<Vec<FindHit>, String>;
+    /// Starts the "gear", "gift" or "resale" window unless it is open, and gives its address.
+    fn open_tool(&self, _tool: &str) -> Result<String, String> {
+        Err("That window is not part of this one.".into())
+    }
     /// Which services have keys set. Never the key values.
     fn keys_status(&self) -> Result<Vec<KeyStatus>, String>;
+}
+
+/// Deadlines read from email: returns, trials, renewals, bills, failed payments.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct MailRows {
+    pub open: Vec<MailRow>,
+    /// Done, dismissed, or hidden until a day.
+    pub away: Vec<MailRow>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct MailRow {
+    pub id: u32,
+    /// The heading it goes under: "Now", "This week", "Later".
+    pub group: String,
+    pub text: String,
+    pub note: String,
+    pub link: String,
+    pub deadline: Option<String>,
+    /// For a row put away: "done", "dismissed", "hidden until 2027-01-05".
+    pub away: Option<String>,
+    /// The same store and day is already a deadline of an order.
+    pub in_orders: bool,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(tag = "action", rename_all = "kebab-case")]
+pub enum MailChange {
+    Done,
+    Dismiss,
+    /// Puts a done, dismissed or hidden row back.
+    Reopen,
+    Snooze {
+        until: String,
+    },
 }
 
 /// One watched item and its newest read.
@@ -324,9 +366,12 @@ const ROUTES: &[(&str, &str)] = &[
     ("POST", "/api/track/add"),
     ("GET", "/api/deadlines"),
     ("POST", "/api/deadline/done"),
+    ("GET", "/api/mail"),
+    ("POST", "/api/mail/change"),
     ("GET", "/api/alerts"),
     ("POST", "/api/alert/seen"),
     ("POST", "/api/find"),
+    ("POST", "/api/open"),
     ("GET", "/api/keys"),
 ];
 
@@ -448,9 +493,12 @@ impl App {
             "/api/track/add" => self.add_tracking(req.body),
             "/api/deadlines" => self.deadlines(query),
             "/api/deadline/done" => id_in(req.body).and_then(|id| be(self.backend.mark_deadline_done(id))).map(|_| json!({ "ok": true })),
+            "/api/mail" => be(self.backend.mail_rows()).map(|m| json!(m)),
+            "/api/mail/change" => self.mail_change(req.body),
             "/api/alerts" => self.alerts(query),
             "/api/alert/seen" => id_in(req.body).and_then(|id| be(self.backend.mark_alert_seen(id))).map(|_| json!({ "ok": true })),
             "/api/find" => self.find(req.body),
+            "/api/open" => self.open_tool(req.body),
             "/api/keys" => be(self.backend.keys_status()).map(|k| json!({ "keys": k })),
             _ => return err_json(404, "Not found."),
         };
@@ -571,10 +619,32 @@ impl App {
         Ok(json!({ "days": days, "deadlines": list }))
     }
 
+    fn mail_change(&self, body: &str) -> Answer {
+        #[derive(Deserialize)]
+        struct In {
+            id: u32,
+            #[serde(flatten)]
+            change: MailChange,
+        }
+        let i: In = parse_body(body)?;
+        be(self.backend.mail_change(i.id, &i.change))?;
+        Ok(json!({ "ok": true }))
+    }
+
     fn alerts(&self, query: &str) -> Answer {
         let all = param(query, "all").is_some_and(|v| v == "1" || v == "true");
         let list = be(self.backend.alerts(!all))?;
         Ok(json!({ "all": all, "alerts": list }))
+    }
+
+    fn open_tool(&self, body: &str) -> Answer {
+        #[derive(Deserialize)]
+        #[serde(deny_unknown_fields)]
+        struct In {
+            tool: String,
+        }
+        let i: In = parse_body(body)?;
+        Ok(json!({ "url": be(self.backend.open_tool(&i.tool))? }))
     }
 
     fn find(&self, body: &str) -> Answer {

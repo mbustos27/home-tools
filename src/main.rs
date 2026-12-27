@@ -3,7 +3,7 @@
 mod catalog;
 mod sync;
 
-use catalog::{LAUNCHER, Tool, exe};
+use catalog::{Folder, LAUNCHER, Tool, exe};
 use std::path::{Path, PathBuf};
 use std::process::{Command, ExitCode};
 
@@ -60,16 +60,13 @@ fn bin_dir() -> PathBuf {
         .unwrap_or_default()
 }
 
-fn pick(names: &[&str]) -> Result<Vec<Tool>, String> {
-    let all = catalog::load();
+fn pick(names: &[&str]) -> Result<Vec<Folder>, String> {
+    let all = catalog::folders(&[]);
     if let Some(n) = names.iter().find(|n| !all.iter().any(|t| t.folder == **n)) {
         let known: Vec<_> = all.iter().map(|t| t.folder.as_str()).collect();
         return Err(format!("no tool \"{n}\". Tools: {}", known.join(", ")));
     }
-    Ok(all
-        .into_iter()
-        .filter(|t| names.is_empty() || names.contains(&t.folder.as_str()))
-        .collect())
+    Ok(catalog::folders(names))
 }
 
 fn list(tools: &[Tool], bin: &Path) -> String {
@@ -143,7 +140,7 @@ fn write_new_config(path: &Path, tools: &[Tool], bin: &Path) -> Result<bool, Str
     }
 }
 
-fn build(tools: &[Tool], fast: bool) -> Result<(), String> {
+fn build(folders: &[Folder], fast: bool) -> Result<(), String> {
     if !Path::new("tools.toml").is_file() {
         return Err("run build in the package's source folder".into());
     }
@@ -151,8 +148,14 @@ fn build(tools: &[Tool], fast: bool) -> Result<(), String> {
     let target = std::env::var_os("CARGO_TARGET_DIR").map_or_else(|| here.join("target"), PathBuf::from);
     let (profile, dist) = (if fast { "debug" } else { "release" }, here.join("dist"));
     std::fs::create_dir_all(&dist).map_err(|e| e.to_string())?;
-    for t in tools {
-        println!("== {}", t.name);
+    for t in folders {
+        for x in &t.extra {
+            copy_dir(&here.join("tools").join(&t.folder).join(x), &dist.join(format!("{}-{x}", t.folder)))?;
+        }
+        if t.programs.is_empty() {
+            continue;
+        }
+        println!("== {}", t.folder);
         let mut c = Command::new("cargo");
         c.args(["build", "--locked", "--manifest-path"]).arg(
             here.join("tools")
@@ -168,14 +171,11 @@ fn build(tools: &[Tool], fast: bool) -> Result<(), String> {
             c.arg("--release");
         }
         if !c.status().map_err(|e| format!("cargo: {e}"))?.success() {
-            return Err(format!("{} did not build", t.name));
+            return Err(format!("{} did not build", t.folder));
         }
         for p in &t.programs {
             let from = target.join(profile).join(exe(p));
             std::fs::copy(&from, dist.join(exe(p))).map_err(|e| format!("{}: {e}", from.display()))?;
-        }
-        for x in &t.extra {
-            copy_dir(&here.join("tools").join(&t.folder).join(x), &dist.join(format!("{}-{x}", t.folder)))?;
         }
     }
     let me = std::env::current_exe().map_err(|e| e.to_string())?;

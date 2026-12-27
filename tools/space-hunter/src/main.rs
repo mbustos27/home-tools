@@ -1,10 +1,12 @@
+use space_hunter::caches;
 use space_hunter::drives::{self, Target};
 use space_hunter::kinds::Ctx;
 use space_hunter::report::{self, DriveScan};
 use space_hunter::{filegraph, fmt, ui};
 use std::process::ExitCode;
 
-const HELP: &str = "space-hunter: finds what is using space on a drive. Read-only: it never deletes, moves or writes to a scanned drive.
+const HELP: &str = "space-hunter: finds what is using space on a drive. It never deletes, and only
+`move --yes` and `back --yes` change a scanned drive.
 
 Usage:
   space-hunter scan <drive or folder>... [--top N] [--min-mb N] [--no-save]
@@ -15,15 +17,29 @@ Usage:
       Reclaimable items, biggest first, with the PowerShell command for each. Runs none of them.
       Items under N MB (default 100) are summed in one line.
   space-hunter ui <drive or folder>... [--port N] [--min-mb N] [--no-open]
-      The same plan, folder lists and changes in a window at http://127.0.0.1:8787/.
+      The same plan, what could move, the moves so far, folder lists and changes in a window at http://127.0.0.1:8787/.
       Opens your browser unless --no-open. The page's Stop button or Ctrl+C ends it.
   space-hunter room <GB> [drive]... [--min-mb N]
       Where to get that much free space, on one drive if possible: free space now, after each
       drive's plan, and within its limit. Without drives it checks every SSD.
 
+  Moving a cache to a drive with room (programs keep using the same path; every move can be undone):
+  space-hunter caches <drive or folder>... [--min-mb N]
+      Caches that could move, biggest first.
+  space-hunter move <folder>... [--to <drive or folder>] [--any] [--yes]
+      Shows the move with exact sizes. With --yes: copies, checks every file, keeps the original as
+      <name>.cache-mover-old and leaves a junction. Several folders move together or not at all.
+      --any moves a folder that is not a known cache. --to defaults to `to = <drive>` in the settings.
+  space-hunter moves
+      Every move, whether it is still in place, and leftovers to delete.
+  space-hunter back <move number> [--yes]
+      Undoes a move.
+
 Drives: C, C: or C:\\ all work. Example: space-hunter plan C: F:
 Used-space limits per drive: lines like `limit.C = 80` in %USERPROFILE%\\.space-hunter\\config.toml
 (or %SPACE_HUNTER_HOME%\\config.toml). `skip = D:\\Some\\Folder` there: a folder no command opens.
+Exit codes: 0 done, 2 usage, 3 refused or not found, 4 stopped partway (the original is back in place),
+5 `moves` found a move not in place.
 ";
 
 struct Args {
@@ -35,6 +51,9 @@ struct Args {
     port: u16,
     save: bool,
     open: bool,
+    to: Option<String>,
+    yes: bool,
+    any: bool,
 }
 
 fn parse_args(raw: &[String]) -> Result<Args, String> {
@@ -46,9 +65,16 @@ fn parse_args(raw: &[String]) -> Result<Args, String> {
         port: 8787,
         save: true,
         open: true,
+        to: None,
+        yes: false,
+        any: false,
     };
     let mut it = raw.iter();
     while let Some(s) = it.next() {
+        if s == "--to" {
+            a.to = Some(it.next().ok_or("--to needs a drive or folder.")?.clone());
+            continue;
+        }
         let mut num = |name: &str| -> Result<u64, String> {
             it.next()
                 .and_then(|v| v.parse().ok())
@@ -58,6 +84,8 @@ fn parse_args(raw: &[String]) -> Result<Args, String> {
             "--top" => a.top = num("--top")? as usize,
             "--min-mb" => a.min_mb = Some(num("--min-mb")?),
             "--port" => a.port = u16::try_from(num("--port")?).map_err(|_| "--port needs a number up to 65535.".to_string())?,
+            "--yes" => a.yes = true,
+            "--any" => a.any = true,
             "--no-save" => a.save = false,
             "--no-open" => a.open = false,
             "--help" => a.cmd = "help".into(),
@@ -169,6 +197,21 @@ fn room(args: &Args) -> ExitCode {
     }
 }
 
+/// The window's sections about moving caches, from the same scan as the plan.
+fn move_sections(scans: &[DriveScan], min_bytes: u64) -> String {
+    let moves = caches::ledger::load();
+    let skip: Vec<_> = moves.iter().map(|m| m.dest.clone()).collect();
+    let places = caches::find::Places::from_env();
+    let mut found: Vec<_> = scans
+        .iter()
+        .flat_map(|ds| caches::find::candidates(&ds.scan.root, &places, &skip))
+        .filter(|c| c.bytes >= min_bytes)
+        .collect();
+    found.sort_by(|a, b| b.bytes.cmp(&a.bytes).then_with(|| a.path.cmp(&b.path)));
+    let to = caches::config::load().to;
+    caches::page::could_move(&found, to.as_deref(), places.ctx.now) + &caches::page::moves(&moves)
+}
+
 fn main() -> ExitCode {
     let raw: Vec<String> = std::env::args().skip(1).collect();
     let args = match parse_args(&raw) {
@@ -185,6 +228,21 @@ fn main() -> ExitCode {
         }
         "scan" | "plan" | "ui" => {}
         "room" => return room(&args),
+        "caches" | "move" | "moves" | "back" => {
+            let a = caches::cmd::Args {
+                rest: args.targets,
+                to: args.to,
+                min_mb: args.min_mb.unwrap_or(100),
+                yes: args.yes,
+                any: args.any,
+            };
+            return match args.cmd.as_str() {
+                "caches" => caches::cmd::list(&a),
+                "move" => caches::cmd::do_move(&a),
+                "moves" => caches::cmd::status(),
+                _ => caches::cmd::back(&a),
+            };
+        }
         other => {
             eprintln!("Unknown command {other}.\n\n{HELP}");
             return ExitCode::from(2);
@@ -255,7 +313,7 @@ fn main() -> ExitCode {
         }
         _ => {
             let sense = drives::storage_sense();
-            let page = ui::page(&scans, &ctx, min_bytes, sense.as_ref());
+            let page = ui::page(&scans, &ctx, min_bytes, sense.as_ref(), &move_sections(&scans, min_bytes));
             if let Err(e) = ui::serve(&page, args.port, args.open.then_some(&ui::open_url as &dyn Fn(&str))) {
                 eprintln!("{e}");
                 return ExitCode::from(4);

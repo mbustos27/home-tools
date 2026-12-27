@@ -17,7 +17,7 @@ fn names_programs_and_ports_are_used_once() {
         for p in &t.programs {
             assert!(seen.insert(format!("{p}.exe")), "{p} twice");
         }
-        if let Some(l) = &t.launcher {
+        for l in t.launcher.iter().chain(t.also.iter().map(|a| &a.launcher)) {
             assert!(l.port.is_none_or(|p| ports.insert(p)), "{}: port used twice", t.name);
             for r in l.run.iter().chain(&l.today) {
                 assert!(
@@ -32,9 +32,9 @@ fn names_programs_and_ports_are_used_once() {
 }
 
 #[test]
-fn every_tool_in_the_catalog_has_its_source_here_and_the_other_way_round() {
-    let tools = catalog::load();
-    for t in &tools {
+fn every_folder_in_the_catalog_has_its_source_here_and_the_other_way_round() {
+    let folders = catalog::folders(&[]);
+    for t in &folders {
         let dir = Path::new("tools").join(&t.folder);
         assert!(
             dir.join(t.krate.as_deref().unwrap_or("")).join("Cargo.toml").is_file(),
@@ -47,8 +47,21 @@ fn every_tool_in_the_catalog_has_its_source_here_and_the_other_way_round() {
     }
     for e in std::fs::read_dir("tools").unwrap() {
         let name = e.unwrap().file_name().into_string().unwrap();
-        assert!(tools.iter().any(|t| t.folder == name), "tools/{name} is not in tools.toml");
+        assert!(folders.iter().any(|t| t.folder == name), "tools/{name} is not in tools.toml");
     }
+}
+
+#[test]
+fn a_part_belongs_to_a_tool_and_comes_with_it() {
+    let tools = catalog::load();
+    for p in catalog::parts() {
+        assert!(tools.iter().any(|t| t.folder == p.of), "{}: no tool {}", p.folder, p.of);
+        assert!(!tools.iter().any(|t| t.folder == p.folder), "{} is a tool as well", p.folder);
+    }
+    let shop: Vec<_> = catalog::folders(&["shop-hub"]).into_iter().map(|f| f.folder).collect();
+    assert!(shop.len() > 1 && shop.contains(&"buy-check".to_string()), "{shop:?}");
+    let shop = tools.iter().find(|t| t.folder == "shop-hub").unwrap();
+    assert!(shop.programs.contains(&"buy-check-bg".to_string()));
 }
 
 #[test]

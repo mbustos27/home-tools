@@ -1,9 +1,0 @@
-/target
-# Local build settings (for example a target-dir on another drive). See .cargo/config.example.toml.
-/.cargo/config.toml
-# Local settings, databases and logs
-/.claude/settings.local.json
-*.db
-*.db-*
-*.sqlite*
-*.log

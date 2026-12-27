@@ -1,95 +1,56 @@
 # Every tool in the package. `home-tools list` and the launcher settings both come from this file.
+# A [[part]] is source that a tool is built from; it is not a tool of its own.
 
 [[tool]]
 name = "Launch Deck"
 folder = "launch-deck"
-group = "start"
+group = "everyday"
 about = "Alt+Space opens a search box over your tools, apps, games and folders."
 programs = ["launch-deck"]
 
 [[tool]]
 name = "Budget"
 folder = "budget-peek"
-group = "money"
-about = "What is left this week and what was spent, from your bank's CSV or OFX file."
+group = "everyday"
+about = "What is left this week, what was spent, and who owes you."
 programs = ["peek"]
-leave_out = ["tools"]
+extra = ["tools"]
+leave_out = ["tools/moves.mjs", "tools/stores.py", "tools/upload.mjs"]
 [tool.launcher]
 run = ["peek.exe", "ui", "--no-open"]
 port = 8793
-words = "money spending bills"
+words = "money spending bills payback zelle venmo owed"
 today = ["peek.exe", "today", "--json"]
-
-[[tool]]
-name = "Payback"
-folder = "payback"
-group = "money"
-about = "Who owes you, who paid you back, and which payments still need sorting."
-programs = ["payback"]
-[tool.launcher]
-run = ["payback.exe", "ui", "--no-open"]
-port = 8795
-words = "zelle venmo owed"
-today = ["payback.exe", "today", "--json"]
-
-[[tool]]
-name = "Buy Check"
-folder = "buy-check"
-group = "buying"
-about = "What a purchase needs to work with the gear you own."
-programs = ["buy-personal", "buy-business", "buy-check-bg"]
-extra = ["extension"]
-[tool.launcher]
-run = ["buy-check-bg.exe"]
-port = 8772
-words = "shopping price gear"
-
-[[tool]]
-name = "Gift Check"
-folder = "gift-check"
-group = "buying"
-about = "Compares gifts across whole store catalogs and plans a gift inside a budget."
-programs = ["gift-check"]
-extra = ["capture"]
-[tool.launcher]
-run = ["gift-check.exe", "ui", "--no-open"]
-port = 8781
-words = "presents"
 
 [[tool]]
 name = "Shop Hub"
 folder = "shop-hub"
-group = "buying"
-about = "Packages, price alerts and return deadlines."
+group = "everyday"
+about = "Packages, prices, deadlines, and checks before you buy."
 programs = ["shop"]
 leave_out = ["docs/DESIGN.md"]
 [tool.launcher]
 run = ["shop.exe", "ui", "--no-open"]
 port = 8783
-words = "orders tracking returns"
+words = "orders tracking returns deadlines gear gifts thrift resale tiktok"
 today = ["shop.exe", "today", "--json"]
+[[tool.also]]
+name = "Email deadlines"
+about = "Returns, trials, renewals and bills from email."
+[tool.also.launcher]
+today = ["shop.exe", "inbox", "today", "--json"]
 
 [[tool]]
-name = "Resale Search"
-folder = "resale-search"
-group = "buying"
-about = "One search across Depop, Grailed, Poshmark, Mercari, Vinted and eBay."
-programs = ["resale"]
+name = "Medication Reminders"
+folder = "health-suite"
+group = "everyday"
+about = "Dose reminders, refills and appointments, kept on the PC."
+programs = ["hs-meds", "meds", "hs"]
 [tool.launcher]
-run = ["resale.exe", "ui", "--no-open"]
-port = 8796
-words = "thrift used clothes"
-
-[[tool]]
-name = "Tok Dupe"
-folder = "tok-dupe"
-group = "buying"
-about = "Turns a TikTok link, text or screenshot into AliExpress and Temu searches."
-programs = ["tok"]
-[tool.launcher]
-run = ["tok.exe", "ui", "--no-open"]
-port = 8792
-words = "tiktok aliexpress temu"
+run = ["hs-meds.exe"]
+keep_running = true
+words = "meds health pills"
+today = ["meds.exe", "today", "--json"]
 
 [[tool]]
 name = "Game Night"
@@ -168,25 +129,13 @@ words = "disk smart dock"
 name = "Space Hunter"
 folder = "space-hunter"
 group = "drives"
-about = "What fills a drive, with a ranked plan to free space."
+about = "What fills a drive, a ranked plan to free space, and moving caches elsewhere."
 programs = ["space-hunter"]
 [tool.launcher]
 run = ["space-hunter.exe", "ui", "C:", "--no-open"]
 port = 8787
 wait_seconds = 180
-words = "disk space storage clean"
-
-[[tool]]
-name = "Cache Mover"
-folder = "cache-mover"
-group = "drives"
-about = "Moves big caches from a full drive to one with room."
-programs = ["cache-mover"]
-[tool.launcher]
-run = ["cache-mover.exe", "ui", "C:", "--no-open"]
-port = 8794
-wait_seconds = 180
-words = "disk space junction"
+words = "disk space storage clean cache junction"
 
 [[tool]]
 name = "Drive Flipper"
@@ -199,27 +148,6 @@ run = ["drive-flipper.exe", "ui"]
 port = 8778
 opens_itself = true
 words = "ssd hdd resale certificate"
-
-[[tool]]
-name = "Medication Reminders"
-folder = "health-suite"
-group = "health"
-about = "Dose reminders, refills and appointments, kept on the PC."
-programs = ["hs-meds", "meds", "hs"]
-[tool.launcher]
-run = ["hs-meds.exe"]
-keep_running = true
-words = "meds health pills"
-today = ["meds.exe", "today", "--json"]
-
-[[tool]]
-name = "Inbox Ledger"
-folder = "inbox-ledger"
-group = "health"
-about = "Deadlines hiding in your inbox, told by a Windows notification."
-programs = ["deadlines"]
-[tool.launcher]
-today = ["deadlines.exe", "today", "--json"]
 
 [[tool]]
 name = "Reddit Search"
@@ -236,21 +164,43 @@ words = "rdt posts"
 name = "Broadcast"
 folder = "broadcast"
 group = "claude"
-about = "Dated notes that every Claude Code project reads."
+about = "Notes for every Claude Code project, a check for secrets, and usage limits."
 programs = ["broadcast"]
+[tool.launcher]
+run = ["broadcast.exe", "ui", "--no-open"]
+port = 8784
+words = "claude notes release scrub secrets limits"
 
-[[tool]]
-name = "Limit Watchdog"
+[[part]]
+folder = "buy-check"
+of = "shop-hub"
+programs = ["buy-check-bg"]
+extra = ["extension"]
+
+[[part]]
+folder = "gift-check"
+of = "shop-hub"
+extra = ["capture"]
+
+[[part]]
+folder = "resale-search"
+of = "shop-hub"
+
+[[part]]
+folder = "tok-dupe"
+of = "shop-hub"
+
+[[part]]
+folder = "inbox-ledger"
+of = "shop-hub"
+
+[[part]]
+folder = "release-scrub"
+of = "broadcast"
+
+[[part]]
 folder = "limit-watchdog"
-group = "claude"
-about = "Keeps Claude Code background agents going across usage limits."
+of = "broadcast"
 programs = ["lw"]
 crate = "lw"
 extra = ["skill"]
-
-[[tool]]
-name = "Release Scrub"
-folder = "release-scrub"
-group = "claude"
-about = "Finds secrets and personal data in a project before a release."
-programs = ["release-scrub"]

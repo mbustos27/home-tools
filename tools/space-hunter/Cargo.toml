@@ -1,8 +1,8 @@
 [package]
 name = "space-hunter"
-version = "0.1.0"
+version = "0.2.0"
 edition = "2021"
-description = "Read-only: finds what is using space on a drive and prints a reclaim plan. Never deletes, moves or writes to a scanned drive."
+description = "Finds what is using space on a drive, prints a reclaim plan, and moves big caches to another drive with an undo. Never deletes."
 license = "MIT"
 
 [dependencies]

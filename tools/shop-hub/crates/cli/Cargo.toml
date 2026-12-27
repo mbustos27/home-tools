@@ -23,6 +23,11 @@ serde.workspace = true
 serde_json.workspace = true
 toml.workspace = true
 clap.workspace = true
+inbox-ledger.workspace = true
+buy_check_core.workspace = true
+buy_check_ui.workspace = true
+gift-check.workspace = true
+resale-search.workspace = true
 url.workspace = true
 
 [target.'cfg(windows)'.dependencies]

@@ -8,6 +8,7 @@
 //!   carrier detection for `orders ingest`.
 //! - [`backend`]: the window's backend over the real database and clients.
 //! - [`toast`]: Windows toasts (registration is the user's own command).
+//! - [`more`]: Buy Check, Gift Check and Resale Search as commands and windows of shop-hub.
 //! - [`config`], [`ops`], [`show`]: config.toml, shared operations, text helpers.
 
 pub mod adapters;
@@ -15,6 +16,7 @@ pub mod backend;
 pub mod cli;
 pub mod commands;
 pub mod config;
+pub mod more;
 pub mod ops;
 pub mod runner;
 pub mod show;
@@ -43,6 +45,13 @@ pub fn key_statuses(k: &KeyInfo) -> Vec<shop_ui::KeyStatus> {
 /// The `shop` program with live clients. Returns the process exit code.
 pub fn main_entry() -> i32 {
     let cli = Cli::parse();
+    match &cli.cmd {
+        Cmd::Inbox { args } => return i32::from(inbox_ledger::cli::main_entry(args, "shop inbox")),
+        Cmd::Gear { args } => return more::gear(args),
+        Cmd::Gift { args } => return more::gift(args),
+        Cmd::Resale { args } => return more::resale(args),
+        _ => {}
+    }
     match run_live(cli) {
         Ok(()) => 0,
         Err(e) => {

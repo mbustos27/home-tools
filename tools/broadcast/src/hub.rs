@@ -62,6 +62,11 @@ impl Hub {
         Hub::parse(&text, path)
     }
 
+    /// No projects yet: what the window starts with before there is a registry file.
+    pub fn none(path: PathBuf) -> Hub {
+        Hub { root: path.parent().map(Path::to_path_buf).unwrap_or_default(), path, model: None, projects: Vec::new() }
+    }
+
     pub fn parse(text: &str, path: &Path) -> Result<Hub, String> {
         let raw: RawHub = toml::from_str(text).map_err(|e| format!("{} is not a valid registry: {e}", path.display()))?;
         let base = path.parent().map(Path::to_path_buf).unwrap_or_default();

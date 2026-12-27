@@ -10,6 +10,11 @@ description = "Dated notes for every Claude Code project, kept in one marked blo
 chrono = { version = "0.4.45", default-features = false, features = ["clock", "std"] }
 clap = { version = "4.6.7", features = ["derive"] }
 serde = { version = "1.0.230", features = ["derive"] }
+serde_json = "1"
+tiny_http = "0.12.0"
+# Sibling tools this window shows.
+lw = { path = "../limit-watchdog/lw" }
+release-scrub = { path = "../release-scrub" }
 toml = "1.2.3"
 
 [profile.release]

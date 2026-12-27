@@ -38,8 +38,27 @@ pub struct Holiday {
 const APPLE: &[&str] =
     &["apple", "iphone", "iphones", "ipad", "ipads", "macbook", "imac", "mac mini", "mac studio", "airpods", "airpod", "airtag", "airtags", "homepod"];
 const APPLE_BEATS_PHONES: &[&str] = &[
-    "apple", "iphone", "iphones", "ipad", "ipads", "macbook", "imac", "mac mini", "mac studio", "airpods", "airpod", "airtag", "airtags", "homepod", "beats",
-    "phone", "phones", "smartphone", "cellphone", "galaxy", "pixel",
+    "apple",
+    "iphone",
+    "iphones",
+    "ipad",
+    "ipads",
+    "macbook",
+    "imac",
+    "mac mini",
+    "mac studio",
+    "airpods",
+    "airpod",
+    "airtag",
+    "airtags",
+    "homepod",
+    "beats",
+    "phone",
+    "phones",
+    "smartphone",
+    "cellphone",
+    "galaxy",
+    "pixel",
 ];
 const PHONES: &[&str] = &["iphone", "iphones", "phone", "phones", "smartphone", "cellphone", "galaxy", "pixel"];
 const DECOR: &[&str] = &["decor", "decoration", "decorations", "ornament", "ornaments", "christmas tree", "christmas lights", "wreath", "garland"];
@@ -78,7 +97,24 @@ pub const HOLIDAYS: &[Holiday] = &[
             Exception { what: "marketplace sellers", words: &["marketplace", "sold by", "seller"], instead: Instead::Usual },
             Exception {
                 what: "major appliances, Dyson and holiday decor",
-                words: &["refrigerator", "freezer", "dishwasher", "washer", "dryer", "range", "dyson", "decor", "decoration", "decorations", "ornament", "ornaments", "christmas tree", "christmas lights", "wreath", "garland"],
+                words: &[
+                    "refrigerator",
+                    "freezer",
+                    "dishwasher",
+                    "washer",
+                    "dryer",
+                    "range",
+                    "dyson",
+                    "decor",
+                    "decoration",
+                    "decorations",
+                    "ornament",
+                    "ornaments",
+                    "christmas tree",
+                    "christmas lights",
+                    "wreath",
+                    "garland",
+                ],
                 instead: Instead::Usual,
             },
         ],
@@ -156,7 +192,8 @@ mod tests {
     #[test]
     fn every_row_has_real_dates_in_order_and_a_store_page() {
         for h in HOLIDAYS {
-            let date = |d: &str| d.len() == 10 && d.split('-').map(|p| p.parse::<u32>().unwrap()).zip([2026..=2100, 1..=12, 1..=31]).all(|(n, r)| r.contains(&n));
+            let date =
+                |d: &str| d.len() == 10 && d.split('-').map(|p| p.parse::<u32>().unwrap()).zip([2026..=2100, 1..=12, 1..=31]).all(|(n, r)| r.contains(&n));
             assert!(date(h.from) && date(h.to) && date(h.until), "{}", h.merchant);
             assert!(h.from < h.to && h.to < h.until, "{}", h.merchant);
             assert!(h.source.starts_with("https://"));

@@ -1246,7 +1246,95 @@ function drawOffers(offers, title) {
 
 // ------------------------------------------------------------------ deadlines
 
+async function loadMail() {
+  const res = await read("mail", "/api/mail");
+  const body = $("mail-list");
+  const data = readState("mail", [res], "the deadlines from email", body);
+  if (!data) {
+    clear(body);
+    say($("mail-count"), "");
+    S.sig.mail = null;
+    return;
+  }
+  if (!changed("mail", [res])) return;
+  const { open, away } = data[0];
+  keepState(body, () => {
+    clear(body);
+    let ul = null;
+    let group = null;
+    for (const r of open) {
+      if (r.group !== group) {
+        group = r.group;
+        ul = el("ul", "rows");
+        body.append(el("h3", null, group), ul);
+      }
+      ul.append(mailRow(r));
+    }
+    if (!open.length) body.append(el("p", "empty", "Nothing from email is due."));
+    if (away.length) {
+      const d = el("details");
+      d.dataset.key = "mail-away";
+      d.append(el("summary", null, "Put away (" + away.length + ")"));
+      const list = el("ul", "rows");
+      for (const r of away) list.append(mailRow(r));
+      d.append(list);
+      body.append(d);
+    }
+  });
+  say($("mail-count"), plural(open.length, "open row", "open rows") + " from email.");
+}
+
+function mailRow(r) {
+  const li = el("li");
+  const what = el("div", "what");
+  what.append(el("div", null, r.text));
+  if (r.away) what.append(el("div", "muted small", r.away[0].toUpperCase() + r.away.slice(1)));
+  if (r.in_orders) what.append(el("div", "muted small", "Also in the list above, from the order."));
+  if (r.note) what.append(el("div", "muted small", r.note));
+  if (safeUrl(r.link)) what.append(extLink(r.link, "Open the email", "Open the email: " + r.text));
+  li.append(what);
+  const act = (text, change, said, cls) => {
+    const b = button(text, cls || "secondary", "mail-" + change.action + "-" + r.id, () => mailChange(b, r, change, said));
+    b.setAttribute("aria-label", text + ": " + r.text);
+    return b;
+  };
+  if (r.away) {
+    li.append(act("Open again", { action: "reopen" }, "Open again"));
+    return li;
+  }
+  const hide = el("details", "mail-hide");
+  hide.dataset.key = "mail-hide-" + r.id;
+  const day = el("input");
+  day.type = "date";
+  day.min = localToday();
+  if (r.deadline && r.deadline >= day.min) day.max = r.deadline;
+  day.setAttribute("aria-label", "Hide until: " + r.text);
+  const go = button("Hide", "secondary", "mail-snooze-" + r.id, () => {
+    if (!day.value) return say($("mail-count"), "No day is picked.");
+    return mailChange(go, r, { action: "snooze", until: day.value }, "Hidden until " + dayText(day.value));
+  });
+  hide.append(el("summary", null, "Hide until"), day, " ", go);
+  li.append(act("Done", { action: "done" }, "Marked done"), act("Dismiss", { action: "dismiss" }, "Dismissed", "linkish"), hide);
+  return li;
+}
+
+async function mailChange(b, r, change, said) {
+  const c = $("mail-count");
+  b.disabled = true;
+  try {
+    await api("/api/mail/change", Object.assign({ id: r.id }, change), ACTION_TIMEOUT_MS);
+    await loadMail();
+    say(c, said + ": " + r.text + ". " + c.textContent);
+    c.focus();
+  } catch (e) {
+    b.disabled = false;
+    b.focus();
+    say(c, "Nothing was changed: " + e.message);
+  }
+}
+
 async function loadDeadlines() {
+  loadMail();
   const res = await Promise.all([read("deadlines-" + S.days, "/api/deadlines?days=" + S.days), read("orders", "/api/orders")]);
   const body = $("deadlines-list");
   // Orders only add store names; a failed orders read is named but does not hide the deadlines.
@@ -1397,6 +1485,20 @@ function wire() {
       selectTab(next, true);
     }
   });
+  // Buy Check, Gift Check and Resale Search open in this tab, with a link back here.
+  for (const b of document.querySelectorAll("[data-tool]")) {
+    b.addEventListener("click", async () => {
+      b.disabled = true;
+      try {
+        const { url } = await api("/api/open", { tool: b.dataset.tool });
+        location.href = url + "?back=" + location.port;
+      } catch (e) {
+        showBanner(e.message);
+      } finally {
+        b.disabled = false;
+      }
+    });
+  }
   $("pref-theme").addEventListener("change", (e) => {
     S.theme = THEMES.includes(e.target.value) ? e.target.value : "system";
     applyPrefs();

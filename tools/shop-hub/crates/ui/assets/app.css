@@ -150,6 +150,8 @@ a:hover { text-decoration-thickness: 2px; }
 .tabs [role="tab"]:hover { color: var(--text); }
 .tabs [role="tab"][aria-selected="true"] { color: var(--text); border-bottom-color: var(--accent); }
 .tabs [role="tab"]:focus-visible { outline-offset: -3px; }
+.more { max-width: 72rem; margin: 0 auto; padding: .4rem 1rem; display: flex; flex-wrap: wrap; gap: .5rem; border-top: 1px solid var(--border); }
+.more button { min-height: 2.75rem; }
 .tab-count:not(:empty) {
   display: inline-block; min-width: 1.4rem; padding: 0 .4rem; margin-left: .2rem; border-radius: 1rem;
   background: var(--surface-2); color: var(--text); font-size: .8125rem; text-align: center;
@@ -341,6 +343,9 @@ details > summary::marker { color: var(--accent); }
   background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); padding: .75rem 1rem;
   display: flex; flex-wrap: wrap; gap: .5rem 1rem; align-items: center; content-visibility: auto; contain-intrinsic-size: auto 5rem;
 }
+#mail-title { margin-top: 2rem; }
+#mail-list h3 { margin: 1.25rem 0 .5rem; }
+.mail-hide[open] { flex-basis: 100%; }
 .rows .when { flex: 0 0 9rem; display: flex; flex-direction: column; }
 .rows .when strong { font-variant-numeric: tabular-nums; }
 .rows .what { flex: 1 1 14rem; }

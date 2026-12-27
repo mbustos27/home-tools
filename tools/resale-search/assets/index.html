@@ -89,6 +89,29 @@
     <div id="ebay" class="grid"></div>
   </section>
 
+  <section class="card stack" aria-labelledby="dupe-h">
+    <h2 id="dupe-h">From TikTok to AliExpress and Temu</h2>
+    <form id="dupe-form" class="stack" novalidate>
+      <label>Share text, caption, a comment that names the item, or a product link
+        <textarea id="paste" rows="3" spellcheck="false"></textarea></label>
+      <div id="drop" class="drop">
+        <label>Screenshots: choose files, drop them here, or press Ctrl+V. Text on them is read on this PC.
+          <input type="file" id="shots" accept="image/png,image/jpeg,image/webp,image/bmp,image/gif" multiple></label>
+        <ul id="shot-list" class="small"></ul>
+      </div>
+      <div class="actions">
+        <button type="submit" id="dupe-find">Find searches</button>
+        <button type="button" id="dupe-clear" class="quiet">Clear</button>
+      </div>
+      <p id="dupe-status" class="result" role="status" aria-live="polite"></p>
+    </form>
+    <div id="dupe-out" class="stack" hidden>
+      <div id="dupe-notes" class="stack"></div>
+      <ol id="ladder" class="list"></ol>
+      <dl id="clues" class="clues small"></dl>
+    </div>
+  </section>
+
   <section class="card stack" aria-labelledby="kept-h">
     <h2 id="kept-h">Kept listings, cheapest total first</h2>
     <form id="keep-form" class="form-row" novalidate>
@@ -102,6 +125,6 @@
     <ul id="kept" class="list"></ul>
   </section>
 </main>
-<footer class="foot small">Searches open in your browser on each site. Only eBay results are read here, through eBay's own API. Google Images can include sold items.</footer>
+<footer class="foot small">Searches open in your browser on each site. Only eBay results are read here, through eBay's own API. TikTok, AliExpress and Temu pages are never loaded. Google Images can include sold items.</footer>
 </body>
 </html>

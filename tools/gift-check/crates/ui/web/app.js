@@ -624,3 +624,14 @@ document.addEventListener("DOMContentLoaded", async () => {
   search();
   if (STATE.fetch.running) pollFetch();
 });
+
+// Opened from another tool's window (?back=its port): a link back to it. Only a port on this PC is taken.
+document.addEventListener("DOMContentLoaded", () => {
+  const port = /^\d{4,5}$/.exec(new URLSearchParams(location.search).get("back") || "");
+  if (!port) return;
+  const a = document.createElement("a");
+  a.href = "http://127.0.0.1:" + port[0] + "/";
+  a.textContent = "\u2190 Back";
+  a.className = "back";
+  document.querySelector(".brand").prepend(a);
+});

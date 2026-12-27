@@ -4,7 +4,8 @@ use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
 
-use crate::model::Item;
+use crate::ingest::parse_date;
+use crate::model::{Item, Status};
 use crate::policy::Policy;
 
 pub const HOME_ENV: &str = "INBOX_LEDGER_HOME";
@@ -85,6 +86,44 @@ pub fn save(home: &Path, ledger: &Ledger) -> Result<(), String> {
         std::fs::copy(&path, home.join("ledger.json.bak")).map_err(|e| format!("the backup copy could not be made: {e}"))?;
     }
     std::fs::rename(&tmp, &path).map_err(|e| format!("{} could not be replaced: {e}", path.display()))
+}
+
+/// Marks rows done, dismissed or open again, all or none, and returns them.
+pub fn set_status(home: &Path, wanted: &[u32], status: Status) -> Result<Vec<Item>, String> {
+    let _held = lock(home)?;
+    let mut ledger = load(home)?;
+    for id in wanted {
+        if !ledger.items.iter().any(|i| i.id == *id) {
+            return Err(format!("there is no row {id}; nothing was changed"));
+        }
+    }
+    let mut out = Vec::new();
+    for it in ledger.items.iter_mut().filter(|i| wanted.contains(&i.id)) {
+        it.status = status;
+        if status == Status::Open {
+            it.snoozed_until = None;
+        }
+        out.push(it.clone());
+    }
+    save(home, &ledger)?;
+    Ok(out)
+}
+
+/// Hides a row until a day. A day past the row's own deadline would hide it until it no longer matters, so that needs `past_ok`.
+pub fn snooze(home: &Path, id: u32, until: chrono::NaiveDate, past_ok: bool) -> Result<Item, String> {
+    let _held = lock(home)?;
+    let mut ledger = load(home)?;
+    let it = ledger.items.iter_mut().find(|i| i.id == id).ok_or(format!("there is no row {id}"))?;
+    if let Some(d) = it.deadline.as_deref().and_then(|d| parse_date(d).ok())
+        && until > d
+        && !past_ok
+    {
+        return Err(format!("row {id}'s deadline is {d}, before {until}; add --past-deadline if that is what you want"));
+    }
+    it.snoozed_until = Some(until.to_string());
+    let it = it.clone();
+    save(home, &ledger)?;
+    Ok(it)
 }
 
 /// Swaps the ledger with the version before the last change. A damaged ledger is set aside instead, and the copy stays.
