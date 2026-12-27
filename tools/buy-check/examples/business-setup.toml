@@ -1,0 +1,13 @@
+# buy-business setup: office gear plus the buying policy.
+# Kept apart from the personal edition: separate folder, setup and ledger.
+
+[policy]
+# approval_over = 250.00        # purchases above this total need approval first
+require_invoice = true          # seller must provide a business invoice
+preferred_sellers = []          # e.g. ["Amazon.com", "Staples"]
+expense_accounts = []           # your chart-of-accounts names, e.g. ["Office Supplies", "Computer Equipment"]
+
+[[gear]]
+name = "Front desk PC"
+kind = "computer"
+ports = ["usb-a-5gbps", "hdmi", "ethernet"]

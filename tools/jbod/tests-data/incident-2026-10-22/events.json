@@ -1,0 +1,495 @@
+[
+ {
+  "Chan": "System",
+  "Rid": 93087,
+  "Provider": "Microsoft-Windows-Kernel-General",
+  "Id": 12,
+  "Time": "2026-10-22T13:33:53",
+  "Data": [
+   "10",
+   "0",
+   "26100",
+   "9711",
+   "0",
+   "0",
+   "2026-10-22T20:33:53.5000000Z"
+  ]
+ },
+ {
+  "Chan": "Microsoft-Windows-Kernel-PnP/Device Management",
+  "Rid": 7757,
+  "Provider": "Microsoft-Windows-Kernel-PnP",
+  "Id": 1010,
+  "Time": "2026-10-22T17:29:24",
+  "Data": [
+   "USB\\VID_0578&PID_0578\\7&01000006&0&1",
+   "4"
+  ]
+ },
+ {
+  "Chan": "System",
+  "Rid": 93427,
+  "Provider": "UASPStor",
+  "Id": 129,
+  "Time": "2026-10-22T17:29:35",
+  "Data": [
+   "\\Device\\RaidPort31"
+  ]
+ },
+ {
+  "Chan": "System",
+  "Rid": 93428,
+  "Provider": "disk",
+  "Id": 153,
+  "Time": "2026-10-22T17:29:35",
+  "Data": [
+   "\\Device\\Harddisk2\\DR30",
+   "0x6fa128",
+   "2",
+   "\\Device\\00000166"
+  ]
+ },
+ {
+  "Chan": "System",
+  "Rid": 93429,
+  "Provider": "disk",
+  "Id": 153,
+  "Time": "2026-10-22T17:29:35",
+  "Data": [
+   "\\Device\\Harddisk2\\DR30",
+   "0x800",
+   "2",
+   "\\Device\\00000166"
+  ]
+ },
+ {
+  "Chan": "System",
+  "Rid": 93430,
+  "Provider": "disk",
+  "Id": 153,
+  "Time": "2026-10-22T17:29:35",
+  "Data": [
+   "\\Device\\Harddisk2\\DR30",
+   "0x0",
+   "2",
+   "\\Device\\00000166"
+  ]
+ },
+ {
+  "Chan": "System",
+  "Rid": 93431,
+  "Provider": "disk",
+  "Id": 153,
+  "Time": "2026-10-22T17:29:35",
+  "Data": [
+   "\\Device\\Harddisk2\\DR30",
+   "0x692df0",
+   "2",
+   "\\Device\\00000166"
+  ]
+ },
+ {
+  "Chan": "System",
+  "Rid": 93432,
+  "Provider": "disk",
+  "Id": 153,
+  "Time": "2026-10-22T17:29:35",
+  "Data": [
+   "\\Device\\Harddisk2\\DR30",
+   "0x6935f0",
+   "2",
+   "\\Device\\00000166"
+  ]
+ },
+ {
+  "Chan": "System",
+  "Rid": 93433,
+  "Provider": "disk",
+  "Id": 153,
+  "Time": "2026-10-22T17:29:35",
+  "Data": [
+   "\\Device\\Harddisk2\\DR30",
+   "0x6931f0",
+   "2",
+   "\\Device\\00000166"
+  ]
+ },
+ {
+  "Chan": "System",
+  "Rid": 93434,
+  "Provider": "disk",
+  "Id": 51,
+  "Time": "2026-10-22T17:29:39",
+  "Data": [
+   "\\Device\\Harddisk2\\DR30"
+  ]
+ },
+ {
+  "Chan": "System",
+  "Rid": 93435,
+  "Provider": "disk",
+  "Id": 51,
+  "Time": "2026-10-22T17:29:39",
+  "Data": [
+   "\\Device\\Harddisk2\\DR30"
+  ]
+ },
+ {
+  "Chan": "System",
+  "Rid": 93436,
+  "Provider": "disk",
+  "Id": 51,
+  "Time": "2026-10-22T17:29:39",
+  "Data": [
+   "\\Device\\Harddisk2\\DR30"
+  ]
+ },
+ {
+  "Chan": "System",
+  "Rid": 93437,
+  "Provider": "disk",
+  "Id": 51,
+  "Time": "2026-10-22T17:29:39",
+  "Data": [
+   "\\Device\\Harddisk2\\DR30"
+  ]
+ },
+ {
+  "Chan": "System",
+  "Rid": 93438,
+  "Provider": "disk",
+  "Id": 51,
+  "Time": "2026-10-22T17:29:39",
+  "Data": [
+   "\\Device\\Harddisk2\\DR30"
+  ]
+ },
+ {
+  "Chan": "System",
+  "Rid": 93439,
+  "Provider": "disk",
+  "Id": 51,
+  "Time": "2026-10-22T17:29:39",
+  "Data": [
+   "\\Device\\Harddisk2\\DR30"
+  ]
+ },
+ {
+  "Chan": "System",
+  "Rid": 93440,
+  "Provider": "disk",
+  "Id": 51,
+  "Time": "2026-10-22T17:29:39",
+  "Data": [
+   "\\Device\\Harddisk2\\DR30"
+  ]
+ },
+ {
+  "Chan": "System",
+  "Rid": 93441,
+  "Provider": "disk",
+  "Id": 51,
+  "Time": "2026-10-22T17:29:39",
+  "Data": [
+   "\\Device\\Harddisk2\\DR30"
+  ]
+ },
+ {
+  "Chan": "System",
+  "Rid": 93442,
+  "Provider": "disk",
+  "Id": 51,
+  "Time": "2026-10-22T17:29:39",
+  "Data": [
+   "\\Device\\Harddisk2\\DR30"
+  ]
+ },
+ {
+  "Chan": "System",
+  "Rid": 93443,
+  "Provider": "disk",
+  "Id": 51,
+  "Time": "2026-10-22T17:29:39",
+  "Data": [
+   "\\Device\\Harddisk2\\DR30"
+  ]
+ },
+ {
+  "Chan": "System",
+  "Rid": 93444,
+  "Provider": "disk",
+  "Id": 51,
+  "Time": "2026-10-22T17:29:39",
+  "Data": [
+   "\\Device\\Harddisk2\\DR30"
+  ]
+ },
+ {
+  "Chan": "System",
+  "Rid": 93445,
+  "Provider": "disk",
+  "Id": 51,
+  "Time": "2026-10-22T17:29:39",
+  "Data": [
+   "\\Device\\Harddisk2\\DR30"
+  ]
+ },
+ {
+  "Chan": "System",
+  "Rid": 93446,
+  "Provider": "disk",
+  "Id": 51,
+  "Time": "2026-10-22T17:29:39",
+  "Data": [
+   "\\Device\\Harddisk2\\DR30"
+  ]
+ },
+ {
+  "Chan": "System",
+  "Rid": 93447,
+  "Provider": "disk",
+  "Id": 51,
+  "Time": "2026-10-22T17:29:39",
+  "Data": [
+   "\\Device\\Harddisk2\\DR30"
+  ]
+ },
+ {
+  "Chan": "System",
+  "Rid": 93448,
+  "Provider": "disk",
+  "Id": 51,
+  "Time": "2026-10-22T17:29:39",
+  "Data": [
+   "\\Device\\Harddisk2\\DR30"
+  ]
+ },
+ {
+  "Chan": "System",
+  "Rid": 93449,
+  "Provider": "disk",
+  "Id": 51,
+  "Time": "2026-10-22T17:29:39",
+  "Data": [
+   "\\Device\\Harddisk2\\DR30"
+  ]
+ },
+ {
+  "Chan": "System",
+  "Rid": 93450,
+  "Provider": "disk",
+  "Id": 51,
+  "Time": "2026-10-22T17:29:39",
+  "Data": [
+   "\\Device\\Harddisk2\\DR30"
+  ]
+ },
+ {
+  "Chan": "System",
+  "Rid": 93451,
+  "Provider": "disk",
+  "Id": 51,
+  "Time": "2026-10-22T17:29:39",
+  "Data": [
+   "\\Device\\Harddisk2\\DR30"
+  ]
+ },
+ {
+  "Chan": "System",
+  "Rid": 93452,
+  "Provider": "disk",
+  "Id": 51,
+  "Time": "2026-10-22T17:29:39",
+  "Data": [
+   "\\Device\\Harddisk2\\DR30"
+  ]
+ },
+ {
+  "Chan": "System",
+  "Rid": 93453,
+  "Provider": "disk",
+  "Id": 51,
+  "Time": "2026-10-22T17:29:39",
+  "Data": [
+   "\\Device\\Harddisk2\\DR30"
+  ]
+ },
+ {
+  "Chan": "System",
+  "Rid": 93454,
+  "Provider": "disk",
+  "Id": 51,
+  "Time": "2026-10-22T17:29:39",
+  "Data": [
+   "\\Device\\Harddisk2\\DR30"
+  ]
+ },
+ {
+  "Chan": "System",
+  "Rid": 93455,
+  "Provider": "disk",
+  "Id": 51,
+  "Time": "2026-10-22T17:29:39",
+  "Data": [
+   "\\Device\\Harddisk2\\DR30"
+  ]
+ },
+ {
+  "Chan": "System",
+  "Rid": 93456,
+  "Provider": "disk",
+  "Id": 51,
+  "Time": "2026-10-22T17:29:39",
+  "Data": [
+   "\\Device\\Harddisk2\\DR30"
+  ]
+ },
+ {
+  "Chan": "System",
+  "Rid": 93457,
+  "Provider": "disk",
+  "Id": 51,
+  "Time": "2026-10-22T17:29:39",
+  "Data": [
+   "\\Device\\Harddisk2\\DR30"
+  ]
+ },
+ {
+  "Chan": "System",
+  "Rid": 93458,
+  "Provider": "disk",
+  "Id": 153,
+  "Time": "2026-10-22T17:29:39",
+  "Data": [
+   "\\DR30",
+   "0x6fa128",
+   "2",
+   "\\Device\\00000166"
+  ]
+ },
+ {
+  "Chan": "Microsoft-Windows-Kernel-PnP/Device Management",
+  "Rid": 7762,
+  "Provider": "Microsoft-Windows-Kernel-PnP",
+  "Id": 1010,
+  "Time": "2026-10-22T17:29:43",
+  "Data": [
+   "USB\\VID_0578&PID_0578\\MSFT300000000000000",
+   "1"
+  ]
+ },
+ {
+  "Chan": "System",
+  "Rid": 93459,
+  "Provider": "Microsoft-Windows-Ntfs",
+  "Id": 140,
+  "Time": "2026-10-22T17:29:43",
+  "Data": [
+   "L:",
+   "\\Device\\HarddiskVolume63",
+   "0xc000000e",
+   "{e4df75e1-6b4d-fd3a-09da-c563a48c4500}",
+   "TOSHIBA",
+   "HDWD110",
+   "7101",
+   "0000000000000",
+   "7"
+  ]
+ },
+ {
+  "Chan": "System",
+  "Rid": 93460,
+  "Provider": "Ntfs",
+  "Id": 50,
+  "Time": "2026-10-22T17:29:43",
+  "Data": [
+   "\\Device\\HarddiskVolume63\\Backup-C\\Dev\\example .. ules\\expo\\node_modules\\@expo\\cli\\build\\src\\api"
+  ]
+ },
+ {
+  "Chan": "System",
+  "Rid": 93461,
+  "Provider": "Ntfs",
+  "Id": 50,
+  "Time": "2026-10-22T17:29:43",
+  "Data": [
+   "\\Device\\HarddiskVolume63\\$Mft"
+  ]
+ },
+ {
+  "Chan": "System",
+  "Rid": 93462,
+  "Provider": "Ntfs",
+  "Id": 50,
+  "Time": "2026-10-22T17:29:43",
+  "Data": [
+   "\\Device\\HarddiskVolume63\\Backup-C\\Dev\\example .. expo\\node_modules\\@expo\\cli\\build\\src\\api\\rest"
+  ]
+ },
+ {
+  "Chan": "System",
+  "Rid": 93463,
+  "Provider": "Ntfs",
+  "Id": 50,
+  "Time": "2026-10-22T17:29:43",
+  "Data": [
+   "\\Device\\HarddiskVolume63\\Backup-C\\Dev\\example .. ode_modules\\@expo\\cli\\build\\src\\api\\rest\\cache"
+  ]
+ },
+ {
+  "Chan": "System",
+  "Rid": 93464,
+  "Provider": "Ntfs",
+  "Id": 50,
+  "Time": "2026-10-22T17:29:43",
+  "Data": [
+   "\\Device\\HarddiskVolume63\\Backup-C\\Dev\\example-app\\web\\node_modules\\globalthis"
+  ]
+ },
+ {
+  "Chan": "System",
+  "Rid": 93465,
+  "Provider": "Ntfs",
+  "Id": 50,
+  "Time": "2026-10-22T17:29:43",
+  "Data": [
+   "\\Device\\HarddiskVolume63\\Backup-C\\Dev\\example .. -app\\node_modules\\hermes-parser\\dist\\transform"
+  ]
+ },
+ {
+  "Chan": "System",
+  "Rid": 93975,
+  "Provider": "Microsoft-Windows-Ntfs",
+  "Id": 140,
+  "Time": "2026-10-22T17:29:43",
+  "Data": [
+   "L:",
+   "\\Device\\HarddiskVolume63",
+   "0xc000000e",
+   "{e4df75e1-6b4d-fd3a-09da-c563a48c4500}",
+   "TOSHIBA",
+   "HDWD110",
+   "7101",
+   "0000000000000",
+   "7"
+  ]
+ },
+ {
+  "Chan": "System",
+  "Rid": 94022,
+  "Provider": "Microsoft-Windows-Ntfs",
+  "Id": 140,
+  "Time": "2026-10-22T17:29:43",
+  "Data": [
+   "L:",
+   "\\Device\\HarddiskVolume63",
+   "0xc000000e",
+   "{e4df75e1-6b4d-fd3a-09da-c563a48c4500}",
+   "TOSHIBA",
+   "HDWD110",
+   "7101",
+   "0000000000000",
+   "7"
+  ]
+ }
+]

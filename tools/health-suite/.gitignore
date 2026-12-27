@@ -1,0 +1,13 @@
+/target
+/shots
+*.tmp
+
+# Never committed: personal data, backups, exports, logs, local settings
+*.db
+*.db-*
+*.sqlite*
+*.bak
+*.ics
+*.log
+/backups/
+/.claude/settings.local.json

@@ -1,0 +1,113 @@
+name: Release
+
+# A version tag (v1.2.3) tests and builds every tool, then attaches one Windows zip and SHA256SUMS to a draft release.
+# Publishing the draft is done by hand, after the built programs are checked.
+on:
+  push:
+    tags: ['v*']
+
+permissions:
+  contents: read
+
+jobs:
+  tools:
+    name: read the catalog
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      list: ${{ steps.read.outputs.list }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Tag matches the Cargo version, then list the tools
+        id: read
+        env:
+          TAG: ${{ github.ref_name }}
+        run: |
+          python3 - <<'PY' >> "$GITHUB_OUTPUT"
+          import json, os, sys, tomllib
+          version = tomllib.load(open("Cargo.toml", "rb"))["package"]["version"]
+          if os.environ["TAG"] != f"v{version}":
+              sys.exit(f"tag {os.environ['TAG']} but Cargo.toml says {version}")
+          tools = tomllib.load(open("tools.toml", "rb"))["tool"]
+          print("list=" + json.dumps([{"folder": t["folder"], "crate": "/".join(filter(None, ["tools", t["folder"], t.get("crate")]))} for t in tools]))
+          PY
+
+  build:
+    name: ${{ matrix.tool.folder }}
+    needs: tools
+    runs-on: windows-latest
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        tool: ${{ fromJSON(needs.tools.outputs.list) }}
+    env:
+      # The programs carry the C runtime with them, so they start on a PC that has none.
+      RUSTFLAGS: -C target-feature=+crt-static
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
+      # Cache Mover's tests need a second drive that is more than 1% full; the runner's is empty.
+      - name: Put 8 GB on the build drive
+        if: matrix.tool.folder == 'cache-mover'
+        run: fsutil file createnew D:\filler.bin 8589934592
+      - name: Test
+        run: cargo test --locked --workspace --manifest-path "${{ matrix.tool.crate }}/Cargo.toml" --target-dir target
+      - name: Build
+        run: cargo run --locked -- build ${{ matrix.tool.folder }}
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: tool-${{ matrix.tool.folder }}
+          path: dist
+          retention-days: 1
+
+  package:
+    needs: build
+    runs-on: windows-latest
+    timeout-minutes: 20
+    permissions:
+      contents: write
+      id-token: write
+      attestations: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          pattern: tool-*
+          path: dist
+          merge-multiple: true
+      - name: Package
+        shell: pwsh
+        env:
+          TAG: ${{ github.ref_name }}
+          RUSTFLAGS: -C target-feature=+crt-static
+        run: |
+          $name = "home-tools-$($env:TAG.TrimStart('v'))-windows-x64"
+          cargo build --release --locked
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+          Copy-Item target/release/home-tools.exe dist -Force
+          Copy-Item README.md, LICENSE, CHANGELOG.md dist
+          $missing = ./dist/home-tools.exe list | Select-String 'not in this folder'
+          if ($missing) { Write-Error "missing: $missing"; exit 1 }
+          Rename-Item dist $name
+          Compress-Archive -Path $name -DestinationPath "$name.zip"
+          "$((Get-FileHash "$name.zip" -Algorithm SHA256).Hash.ToLower()) *$name.zip" | Out-File -Encoding ascii SHA256SUMS.txt
+          "ZIP=$name.zip" | Out-File -Append -Encoding utf8 $env:GITHUB_ENV
+      - name: Record where the zip was built
+        if: ${{ !github.event.repository.private }}
+        uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4
+        with:
+          subject-path: ${{ env.ZIP }}
+      - name: Publish
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+        run: gh release create $env:TAG --draft --title "Home Tools $($env:TAG.TrimStart('v'))" --notes "See CHANGELOG.md for what changed." $env:ZIP SHA256SUMS.txt

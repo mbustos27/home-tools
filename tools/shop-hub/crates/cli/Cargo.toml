@@ -1,0 +1,29 @@
+[package]
+name = "shop-hub"
+description = "A local, read-only shopping manager inspired by the Shop app: packages, watchlist, best real price, returns and warranties."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[lib]
+name = "shop_hub"
+path = "src/lib.rs"
+
+[[bin]]
+name = "shop"
+path = "src/main.rs"
+
+[dependencies]
+shop_core.workspace = true
+shop_sources.workspace = true
+shop_track.workspace = true
+shop_ui.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+toml.workspace = true
+clap.workspace = true
+url.workspace = true
+
+[target.'cfg(windows)'.dependencies]
+windows.workspace = true

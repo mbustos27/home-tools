@@ -1,0 +1,6 @@
+[{"id":600,"name":"Osprey Solid Body Lamp","slug":"osprey-solid-lamp","parent":0,"type":"variable","variation":"","permalink":"https://woo.test/product/osprey-solid-lamp/","sku":"","on_sale":false,
+"prices":{"price":"6999","regular_price":"6999","sale_price":"6999","price_range":{"min_amount":"6999","max_amount":"8499"},"currency_code":"USD","currency_symbol":"$","currency_minor_unit":2,"currency_decimal_separator":".","currency_thousand_separator":",","currency_prefix":"$","currency_suffix":""},
+"images":[{"id":1,"src":"https://woo.test/wp-content/uploads/osprey.jpg","name":"","alt":""}],
+"attributes":[{"id":3,"name":"Color","taxonomy":"pa_color","has_variations":true,"terms":[{"id":31,"name":"Matte Black","slug":"matte-black","default":false},{"id":32,"name":"Silver","slug":"silver","default":false},{"id":33,"name":"Copper","slug":"copper","default":false}]}],
+"variations":[{"id":601,"attributes":[{"name":"Color","value":"matte-black"}]},{"id":602,"attributes":[{"name":"Color","value":"silver"}]},{"id":603,"attributes":[{"name":"Color","value":"copper"}]}],
+"has_options":true,"is_purchasable":true,"is_in_stock":true,"is_on_backorder":false,"low_stock_remaining":null}]

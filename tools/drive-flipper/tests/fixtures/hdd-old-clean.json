@@ -1,0 +1,31 @@
+{
+  "json_format_version": [1, 0],
+  "smartctl": { "version": [7, 5], "exit_status": 0 },
+  "device": { "name": "/dev/sde", "info_name": "/dev/sde [SAT]", "type": "sat", "protocol": "ATA" },
+  "model_name": "WDC WD5000AAKX-001CA0",
+  "serial_number": "WD-WCC6TEST0002",
+  "firmware_version": "18.01H18",
+  "user_capacity": { "blocks": 976773168, "bytes": 500107862016 },
+  "logical_block_size": 512,
+  "rotation_rate": 7200,
+  "smart_status": { "passed": true },
+  "ata_smart_data": { "self_test": { "status": { "value": 249, "string": "in progress, 90% of test remaining", "remaining_percent": 90 } } },
+  "ata_smart_attributes": {
+    "revision": 16,
+    "table": [
+      { "id": 5, "name": "Reallocated_Sector_Ct", "value": 200, "worst": 200, "thresh": 140, "raw": { "value": 0, "string": "0" } },
+      { "id": 9, "name": "Power_On_Hours", "value": 62, "worst": 62, "thresh": 0, "raw": { "value": 28100, "string": "28100" } },
+      { "id": 197, "name": "Current_Pending_Sector", "value": 200, "worst": 200, "thresh": 0, "raw": { "value": 0, "string": "0" } },
+      { "id": 198, "name": "Offline_Uncorrectable", "value": 200, "worst": 200, "thresh": 0, "raw": { "value": 0, "string": "0" } },
+      { "id": 199, "name": "UDMA_CRC_Error_Count", "value": 200, "worst": 200, "thresh": 0, "raw": { "value": 3, "string": "3" } }
+    ]
+  },
+  "power_on_time": { "hours": 28100 },
+  "temperature": { "current": 33 },
+  "ata_device_statistics": {
+    "pages": [
+      { "number": 1, "name": "General Statistics", "table": [ { "offset": 24, "name": "Logical Sectors Written", "size": 6, "value": 2000000000 } ] }
+    ]
+  },
+  "ata_smart_self_test_log": { "standard": { "revision": 1, "table": [], "count": 0 } }
+}

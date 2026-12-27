@@ -1,0 +1,15 @@
+[package]
+name = "space-hunter"
+version = "0.1.0"
+edition = "2021"
+description = "Read-only: finds what is using space on a drive and prints a reclaim plan. Never deletes, moves or writes to a scanned drive."
+license = "MIT"
+
+[dependencies]
+rayon = "1"
+rusqlite = { version = "0.42.0", features = ["bundled", "fallible_uint"] }
+
+[profile.release]
+lto = true
+codegen-units = 1
+strip = true

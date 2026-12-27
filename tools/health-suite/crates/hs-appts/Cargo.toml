@@ -1,0 +1,15 @@
+[package]
+name = "hs-appts"
+description = "Appointments: kept locally, details encrypted, exported as .ics for any calendar."
+edition.workspace = true
+version.workspace = true
+rust-version.workspace = true
+license.workspace = true
+
+[dependencies]
+jiff = { version = "=1.1.1", default-features = false, features = ["std"] }
+rusqlite = { version = "=0.42.0", features = ["bundled"] }
+serde = { version = "1.0.230", features = ["derive"] }
+serde_json = "1.0.157"
+thiserror = "2.0.21"
+regex = { version = "1.13.2", default-features = false, features = ["std", "unicode-case", "unicode-perl"] }

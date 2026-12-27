@@ -1,0 +1,9 @@
+/target
+# Local settings, databases and logs
+/.cargo/config.toml
+/.claude/settings.local.json
+/.tok-dupe/
+*.db
+*.db-*
+*.sqlite*
+*.log

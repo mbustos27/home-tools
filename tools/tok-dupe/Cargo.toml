@@ -1,0 +1,25 @@
+[workspace]
+resolver = "2"
+members = ["crates/core", "crates/ocr", "crates/cli"]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2021"
+license = "MIT"
+publish = false
+
+# Same versions as shop-hub, spot-finder and gift-check, so the dependency cache is shared
+# and the build needs no downloads.
+[workspace.dependencies]
+serde = { version = "1.0.229", features = ["derive"] }
+serde_json = "1.0.154"
+tiny_http = "0.12.0"
+url = "2.5.8"
+clap = { version = "4.6.7", features = ["derive"] }
+windows = { version = "0.62.2", features = ["Foundation", "Foundation_Collections", "Globalization", "Graphics_Imaging", "Media_Ocr", "Storage", "Storage_Streams", "Win32_System_WinRT"] }
+
+tok_core = { path = "crates/core" }
+tok_ocr = { path = "crates/ocr" }
+
+[profile.release]
+strip = true

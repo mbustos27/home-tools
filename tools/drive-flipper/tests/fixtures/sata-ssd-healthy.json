@@ -1,0 +1,41 @@
+{
+  "json_format_version": [1, 0],
+  "smartctl": { "version": [7, 5], "argv": ["smartctl", "-j", "-x", "-d", "sat", "/dev/sdc"], "exit_status": 0 },
+  "device": { "name": "/dev/sdc", "info_name": "/dev/sdc [SAT]", "type": "sat", "protocol": "ATA" },
+  "model_family": "Samsung based SSDs",
+  "model_name": "Samsung SSD 860 EVO 500GB",
+  "serial_number": "S3Z1NB0TEST001A",
+  "firmware_version": "RVT04B6Q",
+  "user_capacity": { "blocks": 976773168, "bytes": 500107862016 },
+  "logical_block_size": 512,
+  "physical_block_size": 512,
+  "rotation_rate": 0,
+  "smart_status": { "passed": true },
+  "ata_smart_data": { "self_test": { "status": { "value": 0, "string": "completed without error", "passed": true } } },
+  "ata_smart_attributes": {
+    "revision": 1,
+    "table": [
+      { "id": 5, "name": "Reallocated_Sector_Ct", "value": 100, "worst": 100, "thresh": 10, "raw": { "value": 0, "string": "0" } },
+      { "id": 9, "name": "Power_On_Hours", "value": 97, "worst": 97, "thresh": 0, "raw": { "value": 12034, "string": "12034" } },
+      { "id": 177, "name": "Wear_Leveling_Count", "value": 96, "worst": 96, "thresh": 0, "raw": { "value": 41, "string": "41" } },
+      { "id": 187, "name": "Uncorrectable_Error_Cnt", "value": 100, "worst": 100, "thresh": 0, "raw": { "value": 0, "string": "0" } },
+      { "id": 199, "name": "CRC_Error_Count", "value": 100, "worst": 100, "thresh": 0, "raw": { "value": 0, "string": "0" } },
+      { "id": 241, "name": "Total_LBAs_Written", "value": 99, "worst": 99, "thresh": 0, "raw": { "value": 39062500000, "string": "39062500000" } }
+    ]
+  },
+  "power_on_time": { "hours": 12034 },
+  "power_cycle_count": 1402,
+  "temperature": { "current": 31 },
+  "ata_smart_self_test_log": {
+    "standard": {
+      "revision": 1,
+      "table": [
+        { "type": { "value": 2, "string": "Extended offline" }, "status": { "value": 0, "string": "Completed without error", "passed": true }, "lifetime_hours": 12030 },
+        { "type": { "value": 1, "string": "Short offline" }, "status": { "value": 0, "string": "Completed without error", "passed": true }, "lifetime_hours": 11002 }
+      ],
+      "count": 2,
+      "error_count_total": 0,
+      "error_count_outdated": 0
+    }
+  }
+}

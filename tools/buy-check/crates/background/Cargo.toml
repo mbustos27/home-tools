@@ -1,0 +1,10 @@
+[package]
+name = "buy-check-bg"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "buy-check without a window: serves the personal and business editions in the background."
+
+[dependencies]
+buy_check_core = { path = "../core" }
+buy_check_ui = { path = "../ui" }

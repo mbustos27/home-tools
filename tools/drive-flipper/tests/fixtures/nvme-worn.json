@@ -1,0 +1,29 @@
+{
+  "json_format_version": [1, 0],
+  "smartctl": { "version": [7, 5], "exit_status": 4 },
+  "device": { "name": "/dev/sdb", "info_name": "/dev/sdb", "type": "nvme", "protocol": "NVMe" },
+  "model_name": "Generic NVMe 256GB",
+  "serial_number": "NV00WORN0001",
+  "firmware_version": "1.0",
+  "nvme_total_capacity": 256060514304,
+  "smart_status": { "passed": false, "nvme": { "value": 4 } },
+  "nvme_smart_health_information_log": {
+    "critical_warning": 4,
+    "temperature": 51,
+    "available_spare": 4,
+    "available_spare_threshold": 10,
+    "percentage_used": 93,
+    "data_units_written": 900000000,
+    "power_on_hours": 31000,
+    "media_errors": 3,
+    "num_err_log_entries": 120
+  },
+  "temperature": { "current": 51 },
+  "power_on_time": { "hours": 31000 },
+  "nvme_self_test_log": {
+    "current_self_test_operation": { "value": 2, "string": "Extended self-test in progress", "completion_percent": 40 },
+    "table": [
+      { "self_test_code": { "value": 1, "string": "Short" }, "self_test_result": { "value": 7, "string": "Completed: failed segments" }, "power_on_hours": 30990 }
+    ]
+  }
+}

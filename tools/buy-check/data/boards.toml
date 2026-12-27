@@ -1,0 +1,30 @@
+# Motherboard rear-panel ports, from each maker's published spec page.
+# `names` are matched against what the PC reports (case, spaces and hyphens ignored).
+# `front` lists ports that need a case with the matching front connector; they're
+# offered separately, never assumed.
+
+[[board]]
+names = ["TUF GAMING B650-E WIFI", "TUF GAMING B650E-E WIFI"]
+maker = "ASUS"
+ports = [
+  "usb-c-10gbps",
+  "usb-a-10gbps",
+  "usb-a-5gbps", "usb-a-5gbps", "usb-a-5gbps",
+  "usb-a-480mbps", "usb-a-480mbps", "usb-a-480mbps",
+  "displayport",
+  "hdmi",
+  "ethernet-2500mbps",
+]
+front = ["usb-c-20gbps"]
+note = "DisplayPort and HDMI on the board run from the processor's graphics; a graphics card has its own outputs."
+sata_ports = 4
+bluetooth = "5.3"
+memory = { type = "ddr5", form = "dimm", slots = 4, max_gb = 256, max_mts = 8000 }
+pcie_x16 = [{ gen = 5, lanes = 16 }, { gen = 4, lanes = 1 }]
+m2 = [
+  { name = "M.2_1", gen = 5, gen_ryzen_8000 = 4, lengths = [2280] },
+  { name = "M.2_2", gen = 4, lengths = [2280] },
+  { name = "M.2_3", gen = 4, lengths = [2242, 2260, 2280, 22110] },
+]
+source = "https://www.asus.com/motherboards-components/motherboards/tuf-gaming/tuf-gaming-b650e-e-wifi/techspec/"
+checked = "2026-10-24"

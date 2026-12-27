@@ -1,0 +1,369 @@
+diff --git a/README.md b/README.md
+index 0e47e1a..9ed5489 100644
+--- a/README.md
++++ b/README.md
+@@ -102,6 +102,7 @@ card-ledger condition <copy-id> <NM|LP|MP|HP|DMG|unchecked>
+ card-ledger pulled <copy-id> [yes|no]
+ card-ledger carry-over <old-item> <new-item>   keep your conditions after fixing a line in Collectr
+ card-ledger summary                            piles, totals, counts
++card-ledger restore                            the daily copies of your ledger, or put one back
+ card-ledger justtcg-key set|status|clear       your JustTCG key (optional)
+ ```
+ 
+diff --git a/crates/cli/src/main.rs b/crates/cli/src/main.rs
+index 71dfc5e..7ba8edd 100644
+--- a/crates/cli/src/main.rs
++++ b/crates/cli/src/main.rs
+@@ -2,6 +2,7 @@
+ 
+ mod update;
+ 
++use card_ledger_core::copies;
+ use card_ledger_core::db::Db;
+ use card_ledger_core::import;
+ use card_ledger_core::ledger::{self, CardView};
+@@ -33,6 +34,9 @@ const USAGE: &str = "card-ledger: track a Pokemon card collection by real condit
+       notes recorded on the old line's cards to the new line's cards (import lists the pairs).
+   card-ledger summary
+       Piles, totals and counts.
++  card-ledger restore [N | FILE] [--yes]
++      A copy of the ledger is kept each day it is used, the last seven. This lists them, or puts
++      one in place of the ledger. The file it replaces is kept.
+   card-ledger ui [--port N] [--no-open] [--no-images]
+       The window on http://127.0.0.1:8785/. --no-images shows placeholders instead of card art.
+   card-ledger justtcg-key set|status|clear
+@@ -55,6 +59,7 @@ fn main() -> ExitCode {
+         Some("show") => cmd_show(&args[1..]),
+         Some("condition") => cmd_condition(&args[1..]),
+         Some("pulled") => cmd_pulled(&args[1..]),
++        Some("restore") => cmd_restore(&args[1..]),
+         Some("ui") => cmd_ui(&args[1..]),
+         Some("carry-over") => cmd_carry_over(&args[1..]),
+         Some("justtcg-key") => cmd_justtcg_key(&args[1..]),
+@@ -74,7 +79,17 @@ fn open_db() -> Result<Db, String> {
+     let dir = card_ledger_core::data_dir()?;
+     std::fs::create_dir_all(&dir).map_err(|e| format!("can't create {}: {e}", dir.display()))?;
+     let path = dir.join("ledger.db");
+-    Db::open(&path).map_err(|e| format!("can't open {}: {e}", path.display()))
++    let db = Db::open(&path).map_err(|e| {
++        let hint = match copies::list(&path).is_empty() {
++            true => "",
++            false => "\nIf the file is damaged: card-ledger restore lists the daily copies",
++        };
++        format!("can't open {}: {e}{hint}", path.display())
++    })?;
++    if let Err(e) = db.keep_day_copy(&path) {
++        eprintln!("card-ledger: today's copy was not made: {e}");
++    }
++    Ok(db)
+ }
+ 
+ fn cmd_import(args: &[String]) -> u8 {
+@@ -179,6 +194,29 @@ fn money(v: Option<f64>) -> String {
+     v.map_or_else(|| "-".to_string(), |x| format!("${x:.2}"))
+ }
+ 
++fn cmd_restore(args: &[String]) -> u8 {
++    let yes = args.iter().any(|a| a == "--yes");
++    let which: Vec<&String> = args.iter().filter(|a| *a != "--yes").collect();
++    if which.len() > 1 {
++        eprintln!("card-ledger restore: give one copy, by its number or file");
++        return 2;
++    }
++    let done = card_ledger_core::data_dir().and_then(|d| {
++        let which = which.first().map(|w| w.as_str());
++        copies::command(&d.join("ledger.db"), "copies", which, yes, "card-ledger")
++    });
++    match done {
++        Ok(said) => {
++            println!("{said}");
++            0
++        }
++        Err(e) => {
++            eprintln!("card-ledger restore: {e}");
++            1
++        }
++    }
++}
++
+ fn cmd_summary() -> u8 {
+     let v = match view() {
+         Ok(v) => v,
+diff --git a/crates/core/src/copies.rs b/crates/core/src/copies.rs
+new file mode 100644
+index 0000000..08b5103
+--- /dev/null
++++ b/crates/core/src/copies.rs
+@@ -0,0 +1,244 @@
++//! Copies the program makes by itself, at most one a day, the last seven in `copies` beside the database. They guard
++//! against a damaged file, not a lost drive. A damaged database is never copied over a good copy.
++
++use std::path::{Path, PathBuf};
++use std::time::{Duration, SystemTime};
++
++use rusqlite::{Connection, OpenFlags};
++
++const DAY: u64 = 86_400;
++
++pub struct DayCopy {
++    pub path: PathBuf,
++    pub made: SystemTime,
++}
++
++fn day(t: SystemTime) -> u64 {
++    t.duration_since(SystemTime::UNIX_EPOCH)
++        .map_or(0, |d| d.as_secs() / DAY)
++}
++
++fn folder(data: &Path) -> PathBuf {
++    data.with_file_name("copies")
++}
++
++/// The copies there are, newest first.
++pub fn list(data: &Path) -> Vec<DayCopy> {
++    let files = std::fs::read_dir(folder(data))
++        .into_iter()
++        .flatten()
++        .flatten();
++    let mut all: Vec<DayCopy> = files
++        .filter(|f| f.path().extension().is_some_and(|e| e == "db"))
++        .filter_map(|f| {
++            Some(DayCopy {
++                path: f.path(),
++                made: f.metadata().ok()?.modified().ok()?,
++            })
++        })
++        .collect();
++    all.sort_by_key(|c| std::cmp::Reverse(c.made));
++    all
++}
++
++/// "3 hours ago", for a list of copies.
++pub fn age(made: SystemTime, now: SystemTime) -> String {
++    let h = now.duration_since(made).unwrap_or(Duration::ZERO).as_secs() / 3600;
++    match h {
++        0 => "less than an hour ago".into(),
++        1 => "1 hour ago".into(),
++        2..=47 => format!("{h} hours ago"),
++        _ => format!("{} days ago", h / 24),
++    }
++}
++
++fn sound(conn: &Connection) -> Result<(), String> {
++    let said: String = conn
++        .query_row("PRAGMA quick_check(1)", [], |r| r.get(0))
++        .map_err(|e| e.to_string())?;
++    if said == "ok" {
++        Ok(())
++    } else {
++        Err(format!("the database is damaged: {said}"))
++    }
++}
++
++fn flush(p: &Path) -> std::io::Result<()> {
++    std::fs::File::options().write(true).open(p)?.sync_all()
++}
++
++/// Makes today's copy if there is none yet. True when one was made.
++pub fn keep(conn: &Connection, data: &Path, now: SystemTime) -> Result<bool, String> {
++    if list(data).first().is_some_and(|c| day(c.made) == day(now)) {
++        return Ok(false);
++    }
++    sound(conn)?;
++    let dest = folder(data).join(format!("copy-{}.db", day(now) % 7 + 1));
++    let fail = |e: std::io::Error| format!("{}: {e}", dest.display());
++    std::fs::create_dir_all(folder(data)).map_err(fail)?;
++    // A name of its own, so the window and a command can do this at the same moment.
++    let part = dest.with_extension(format!("{}.part", std::process::id()));
++    let _ = std::fs::remove_file(&part);
++    conn.execute("VACUUM INTO ?1", [part.to_string_lossy()])
++        .map_err(|e| e.to_string())?;
++    flush(&part)
++        .and_then(|()| std::fs::rename(&part, &dest))
++        .map_err(fail)?;
++    Ok(true)
++}
++
++/// Puts a copy (or any backup file with this program's `table`) in place of the database. The file it replaces is kept
++/// beside it; returns where.
++pub fn restore(data: &Path, from: &Path, table: &str, now: SystemTime) -> Result<PathBuf, String> {
++    {
++        let c = Connection::open_with_flags(from, OpenFlags::SQLITE_OPEN_READ_ONLY)
++            .map_err(|e| e.to_string())?;
++        sound(&c)?;
++        c.query_row(&format!("SELECT count(*) FROM {table}"), [], |r| {
++            r.get::<_, i64>(0)
++        })
++        .map_err(|e| format!("{} is not a copy this program made: {e}", from.display()))?;
++    }
++    let fail = |e: std::io::Error| format!("{}: {e}", data.display());
++    let part = data.with_extension("db.part");
++    std::fs::copy(from, &part)
++        .and_then(|_| flush(&part))
++        .map_err(fail)?;
++    let secs = now
++        .duration_since(SystemTime::UNIX_EPOCH)
++        .map_or(0, |d| d.as_secs());
++    let old = data.with_extension(format!("replaced-{secs}.db"));
++    // The write-ahead files go along: left behind, they would be applied to the copy.
++    for end in ["", "-wal", "-shm"] {
++        let name = |p: &Path| PathBuf::from(format!("{}{end}", p.display()));
++        match std::fs::rename(name(data), name(&old)) {
++            Err(e) if e.kind() != std::io::ErrorKind::NotFound => return Err(fail(e)),
++            _ => {}
++        }
++    }
++    std::fs::rename(&part, data).map_err(fail)?;
++    Ok(old)
++}
++
++/// The `restore` command: lists the copies, or puts one in place. `prog` is how the person calls the program.
++pub fn command(
++    data: &Path,
++    table: &str,
++    which: Option<&str>,
++    yes: bool,
++    prog: &str,
++) -> Result<String, String> {
++    let (all, now) = (list(data), SystemTime::now());
++    let Some(which) = which else {
++        if all.is_empty() {
++            return Err("there are no copies yet; one is made each day the program runs".into());
++        }
++        let rows: Vec<String> = all
++            .iter()
++            .enumerate()
++            .map(|(i, c)| format!("  {}  {}", i + 1, age(c.made, now)))
++            .collect();
++        return Ok(format!(
++            "Copies, newest first:\n{}\nTo use one: {prog} restore 1 --yes",
++            rows.join("\n")
++        ));
++    };
++    let from = match which
++        .parse::<usize>()
++        .ok()
++        .and_then(|n| all.get(n.wrapping_sub(1)))
++    {
++        Some(c) => c.path.clone(),
++        None if Path::new(which).is_file() => PathBuf::from(which),
++        None => {
++            return Err(format!(
++                "there is no copy or file {which}; {prog} restore lists the copies"
++            ))
++        }
++    };
++    if !yes {
++        return Err(format!(
++            "this uses {} instead of the data now, and what changed since is not in it. The file it replaces is kept.\nNothing changed yet. To do it: {prog} restore {which} --yes",
++            from.display()
++        ));
++    }
++    let old = restore(data, &from, table, now).map_err(|e| {
++        format!("nothing was put in place: {e}. If the window is open, close it first")
++    })?;
++    Ok(format!(
++        "The copy is in place. The file it replaced is kept: {}",
++        old.display()
++    ))
++}
++
++#[cfg(test)]
++mod tests {
++    use super::*;
++
++    fn data(name: &str) -> PathBuf {
++        let d = std::env::temp_dir().join(format!("day-copies-{name}-{}", std::process::id()));
++        let _ = std::fs::remove_dir_all(&d);
++        std::fs::create_dir_all(&d).unwrap();
++        d.join("data.db")
++    }
++
++    fn open(p: &Path) -> Connection {
++        let c = Connection::open(p).unwrap();
++        c.execute_batch("PRAGMA journal_mode=WAL; CREATE TABLE IF NOT EXISTS t (x)")
++            .unwrap();
++        c
++    }
++
++    #[test]
++    fn a_damaged_file_comes_back_and_leftover_write_ahead_files_do_not_touch_it() {
++        let p = data("back");
++        let c = open(&p);
++        c.execute("INSERT INTO t VALUES (1)", []).unwrap();
++        let now = SystemTime::now();
++        assert!(keep(&c, &p, now).unwrap());
++        assert!(!keep(&c, &p, now).unwrap(), "one a day");
++        c.execute("INSERT INTO t VALUES (2)", []).unwrap();
++        // As after a crash: the newest row is only in the write-ahead file.
++        let wal = PathBuf::from(format!("{}-wal", p.display()));
++        let bytes = std::fs::read(&wal).unwrap();
++        drop(c);
++        std::fs::write(&p, b"damaged").unwrap();
++        std::fs::write(&wal, bytes).unwrap();
++        assert!(command(&p, "t", Some("1"), false, "x")
++            .unwrap_err()
++            .contains("Nothing changed yet"));
++        command(&p, "t", Some("1"), true, "x").unwrap();
++        let n: i64 = open(&p)
++            .query_row("SELECT count(*) FROM t", [], |r| r.get(0))
++            .unwrap();
++        assert_eq!(n, 1);
++        std::fs::remove_dir_all(p.parent().unwrap()).unwrap();
++    }
++
++    #[test]
++    fn a_week_keeps_seven_copies_and_another_programs_file_is_refused() {
++        let p = data("week");
++        let c = open(&p);
++        for d in 0..9 {
++            let when = SystemTime::now() + Duration::from_secs(d * DAY);
++            assert!(keep(&c, &p, when).unwrap());
++            let newest = folder(&p).join(format!("copy-{}.db", day(when) % 7 + 1));
++            std::fs::File::options()
++                .write(true)
++                .open(newest)
++                .unwrap()
++                .set_modified(when)
++                .unwrap();
++        }
++        assert_eq!(list(&p).len(), 7);
++        drop(c);
++        let other = p.with_file_name("other.db");
++        Connection::open(&other)
++            .unwrap()
++            .execute_batch("CREATE TABLE u (x)")
++            .unwrap();
++        assert!(restore(&p, &other, "t", SystemTime::now()).is_err());
++        assert!(p.exists());
++        std::fs::remove_dir_all(p.parent().unwrap()).unwrap();
++    }
++}
+diff --git a/crates/core/src/db.rs b/crates/core/src/db.rs
+index 2cbf776..05ca54e 100644
+--- a/crates/core/src/db.rs
++++ b/crates/core/src/db.rs
+@@ -89,6 +89,11 @@ impl Db {
+         Self::init(conn)
+     }
+ 
++    /// Makes today's copy beside the ledger if there is none yet (see [`crate::copies`]).
++    pub fn keep_day_copy(&self, path: &Path) -> Result<bool, String> {
++        crate::copies::keep(&self.conn, path, std::time::SystemTime::now())
++    }
++
+     pub fn open_in_memory() -> rusqlite::Result<Db> {
+         Self::init(Connection::open_in_memory()?)
+     }
+diff --git a/crates/core/src/lib.rs b/crates/core/src/lib.rs
+index 6051803..666b78e 100644
+--- a/crates/core/src/lib.rs
++++ b/crates/core/src/lib.rs
+@@ -2,6 +2,7 @@
+ //! No network code lives here (the `card-ledger-fetch` crate implements `card::CardLookup`).
+ 
+ pub mod card;
++pub mod copies;
+ pub mod db;
+ pub mod identity;
+ pub mod import;

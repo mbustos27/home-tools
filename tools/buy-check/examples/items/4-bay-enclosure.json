@@ -1,0 +1,37 @@
+{
+  "title": "Example 4-bay 3.5in USB-C drive enclosure",
+  "category": "drive-enclosure",
+  "url": "https://www.amazon.com/Example-Enclosure/dp/B000000000/ref=sr_1_1?tag=someone-20",
+  "model": "EX-4BAY-A",
+  "revisions": [
+    {
+      "model": "EX-4BAY-A",
+      "max_drive_tb": 22
+    },
+    {
+      "model": "EX-4BAY-C",
+      "max_drive_tb": 32
+    }
+  ],
+  "price": 106.19,
+  "shipping": 0,
+  "seller": "Example Brand",
+  "ships_from": "Amazon",
+  "condition": "new",
+  "delivery_date": "2026-10-28",
+  "needed_by": "2026-10-30",
+  "bays": 4,
+  "bay_size": "3.5",
+  "bay_interface": "sata",
+  "connection": "usb-c-10gbps",
+  "power": "included",
+  "includes": [
+    "USB-C to USB-C cable",
+    "USB-C to USB-A cable",
+    "power adapter"
+  ],
+  "not_included": [
+    "drives",
+    "2.5in brackets"
+  ]
+}

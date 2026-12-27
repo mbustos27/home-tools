@@ -1,0 +1,75 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<meta name="referrer" content="no-referrer">
+<title>tok-dupe</title>
+<link rel="stylesheet" href="/app.css">
+<script src="/app.js" defer></script>
+</head>
+<body>
+<a class="skip" href="#main">Skip to the content</a>
+
+<header class="top">
+  <div class="top-row">
+    <div class="brand">
+      <span class="logo" aria-hidden="true"></span>
+      <span class="name">tok-dupe</span>
+      <span id="version" class="muted small"></span>
+    </div>
+    <div class="prefs">
+      <label>Theme
+        <select id="pref-theme">
+          <option value="system">System</option>
+          <option value="light">Light</option>
+          <option value="dark">Dark</option>
+        </select>
+      </label>
+      <label>Text
+        <select id="pref-size">
+          <option value="normal">Normal</option>
+          <option value="large">Large</option>
+          <option value="xlarge">Extra large</option>
+        </select>
+      </label>
+      <button type="button" id="close" class="quiet">Close</button>
+    </div>
+  </div>
+</header>
+
+<main id="main" tabindex="-1">
+  <section class="card stack" aria-labelledby="in-h">
+    <h2 id="in-h">TikTok to AliExpress and Temu</h2>
+    <label for="paste" class="field-label">Share text, caption, a comment that names the item, or a product link</label>
+    <textarea id="paste" rows="4" spellcheck="false" placeholder="Paste the whole share text or the caption"></textarea>
+    <div id="drop" class="drop">
+      <label for="shots" class="field-label">Screenshots (optional): choose files, drop them here, or press Ctrl+V after Win+Shift+S. Text on them is read on this PC.</label>
+      <input type="file" id="shots" accept="image/png,image/jpeg,image/webp,image/bmp,image/gif" multiple>
+      <ul id="shot-list" class="shot-list"></ul>
+    </div>
+    <div class="actions">
+      <button type="button" id="find">Find searches</button>
+      <button type="button" id="clear" class="quiet">Clear</button>
+    </div>
+    <p id="status" class="result" role="status" aria-live="polite"></p>
+  </section>
+
+  <section id="out" class="stack" hidden aria-labelledby="out-h">
+    <h2 id="out-h" class="out-h">Searches, specific to broad</h2>
+    <ul id="notes" class="notes"></ul>
+    <div id="items"></div>
+    <ol id="ladder" class="ladder"></ol>
+    <div id="warn" class="stack"></div>
+    <section class="card" aria-labelledby="why-h">
+      <h3 id="why-h">Where the words came from</h3>
+      <dl id="clues" class="clues"></dl>
+      <p id="facts" class="muted small"></p>
+    </section>
+    <p id="ali" class="muted small"></p>
+  </section>
+</main>
+<footer class="foot small">Searches open on AliExpress and Temu in your browser. tok-dupe never loads TikTok, Temu or AliExpress pages; screenshots are read on this PC.</footer>
+</body>
+</html>

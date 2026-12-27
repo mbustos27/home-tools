@@ -1,0 +1,12 @@
+﻿[package]
+name = "tok_core"
+description = "Clue extraction and search-query building. No network code: a test fails if a network crate is added."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+serde = { workspace = true }
+serde_json = { workspace = true }
+url = { workspace = true }

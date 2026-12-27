@@ -1,0 +1,13 @@
+[package]
+name = "buy_check_ebay"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "eBay Browse API source for buy-check. The only crate with network code; app token only, never an eBay sign-in."
+
+[dependencies]
+buy_check_core = { path = "../core" }
+serde.workspace = true
+serde_json.workspace = true
+toml.workspace = true
+ureq = "3.5.0"

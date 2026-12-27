@@ -1,0 +1,256 @@
+# Every tool in the package. `home-tools list` and the launcher settings both come from this file.
+
+[[tool]]
+name = "Launch Deck"
+folder = "launch-deck"
+group = "start"
+about = "Alt+Space opens a search box over your tools, apps, games and folders."
+programs = ["launch-deck"]
+
+[[tool]]
+name = "Budget"
+folder = "budget-peek"
+group = "money"
+about = "What is left this week and what was spent, from your bank's CSV or OFX file."
+programs = ["peek"]
+leave_out = ["tools"]
+[tool.launcher]
+run = ["peek.exe", "ui", "--no-open"]
+port = 8793
+words = "money spending bills"
+today = ["peek.exe", "today", "--json"]
+
+[[tool]]
+name = "Payback"
+folder = "payback"
+group = "money"
+about = "Who owes you, who paid you back, and which payments still need sorting."
+programs = ["payback"]
+[tool.launcher]
+run = ["payback.exe", "ui", "--no-open"]
+port = 8795
+words = "zelle venmo owed"
+today = ["payback.exe", "today", "--json"]
+
+[[tool]]
+name = "Buy Check"
+folder = "buy-check"
+group = "buying"
+about = "What a purchase needs to work with the gear you own."
+programs = ["buy-personal", "buy-business", "buy-check-bg"]
+extra = ["extension"]
+[tool.launcher]
+run = ["buy-check-bg.exe"]
+port = 8772
+words = "shopping price gear"
+
+[[tool]]
+name = "Gift Check"
+folder = "gift-check"
+group = "buying"
+about = "Compares gifts across whole store catalogs and plans a gift inside a budget."
+programs = ["gift-check"]
+extra = ["capture"]
+[tool.launcher]
+run = ["gift-check.exe", "ui", "--no-open"]
+port = 8781
+words = "presents"
+
+[[tool]]
+name = "Shop Hub"
+folder = "shop-hub"
+group = "buying"
+about = "Packages, price alerts and return deadlines."
+programs = ["shop"]
+leave_out = ["docs/DESIGN.md"]
+[tool.launcher]
+run = ["shop.exe", "ui", "--no-open"]
+port = 8783
+words = "orders tracking returns"
+today = ["shop.exe", "today", "--json"]
+
+[[tool]]
+name = "Resale Search"
+folder = "resale-search"
+group = "buying"
+about = "One search across Depop, Grailed, Poshmark, Mercari, Vinted and eBay."
+programs = ["resale"]
+[tool.launcher]
+run = ["resale.exe", "ui", "--no-open"]
+port = 8796
+words = "thrift used clothes"
+
+[[tool]]
+name = "Tok Dupe"
+folder = "tok-dupe"
+group = "buying"
+about = "Turns a TikTok link, text or screenshot into AliExpress and Temu searches."
+programs = ["tok"]
+[tool.launcher]
+run = ["tok.exe", "ui", "--no-open"]
+port = 8792
+words = "tiktok aliexpress temu"
+
+[[tool]]
+name = "Game Night"
+folder = "game-night"
+source = "game-night-rs"
+group = "games"
+about = "Picks what to play tonight and remembers how it went."
+programs = ["gamenight"]
+leave_out = ["packaging"]
+[tool.launcher]
+run = ["gamenight.exe"]
+port = 8770
+opens_itself = true
+words = "coop couch picker"
+
+[[tool]]
+name = "Lane Check"
+folder = "lane-check"
+group = "games"
+about = "League of Legends and Deadlock companion in one small window."
+programs = ["lane-check"]
+[tool.launcher]
+run = ["lane-check.exe", "ui"]
+port = 8790
+opens_itself = true
+keep_running = true
+words = "lol league deadlock runes"
+
+[[tool]]
+name = "Museum Wing"
+folder = "museum-wing"
+group = "games"
+about = "A pixel-art museum of your games, books and drives, for the TV."
+programs = ["museum-wing"]
+[tool.launcher]
+run = ["museum-wing.exe"]
+words = "pixel gallery"
+
+[[tool]]
+name = "Card Ledger"
+folder = "card-ledger"
+source = "card-ledger-public"
+group = "games"
+about = "Pokémon card prices by real condition, from a Collectr CSV export."
+programs = ["card-ledger"]
+[tool.launcher]
+run = ["card-ledger.exe", "ui", "--no-open"]
+port = 8785
+words = "pokemon tcg prices"
+
+[[tool]]
+name = "Library"
+folder = "library"
+source = "library-rs"
+group = "drives"
+about = "Keeps records for an offline library: source, rights and checksums."
+programs = ["library", "library-app"]
+[tool.launcher]
+run = ["library-app.exe"]
+words = "books zim reader wikipedia"
+
+[[tool]]
+name = "Drives"
+folder = "jbod"
+source = "jbod-suite-rs"
+group = "drives"
+about = "Every drive's health, space and storage errors in one place."
+programs = ["jbod"]
+leave_out = ["crew3d", "tools", "docs/MIGRATION.md", "docs/PHASE0.md"]
+[tool.launcher]
+run = ["jbod.exe", "ui", "--no-open"]
+port = 8775
+words = "disk smart dock"
+
+[[tool]]
+name = "Space Hunter"
+folder = "space-hunter"
+group = "drives"
+about = "What fills a drive, with a ranked plan to free space."
+programs = ["space-hunter"]
+[tool.launcher]
+run = ["space-hunter.exe", "ui", "C:", "--no-open"]
+port = 8787
+wait_seconds = 180
+words = "disk space storage clean"
+
+[[tool]]
+name = "Cache Mover"
+folder = "cache-mover"
+group = "drives"
+about = "Moves big caches from a full drive to one with room."
+programs = ["cache-mover"]
+[tool.launcher]
+run = ["cache-mover.exe", "ui", "C:", "--no-open"]
+port = 8794
+wait_seconds = 180
+words = "disk space junction"
+
+[[tool]]
+name = "Drive Flipper"
+folder = "drive-flipper"
+group = "drives"
+about = "Tests, wipes and certifies a used drive for resale."
+programs = ["drive-flipper"]
+[tool.launcher]
+run = ["drive-flipper.exe", "ui"]
+port = 8778
+opens_itself = true
+words = "ssd hdd resale certificate"
+
+[[tool]]
+name = "Medication Reminders"
+folder = "health-suite"
+group = "health"
+about = "Dose reminders, refills and appointments, kept on the PC."
+programs = ["hs-meds", "meds", "hs"]
+[tool.launcher]
+run = ["hs-meds.exe"]
+keep_running = true
+words = "meds health pills"
+today = ["meds.exe", "today", "--json"]
+
+[[tool]]
+name = "Inbox Ledger"
+folder = "inbox-ledger"
+group = "health"
+about = "Deadlines hiding in your inbox, told by a Windows notification."
+programs = ["deadlines"]
+[tool.launcher]
+today = ["deadlines.exe", "today", "--json"]
+
+[[tool]]
+name = "Reddit Search"
+folder = "reddit-search"
+group = "claude"
+about = "Reddit threads as text you can cite, with a searchable cache."
+programs = ["rdt"]
+[tool.launcher]
+run = ["rdt.exe", "ui", "--no-open"]
+port = 8779
+words = "rdt posts"
+
+[[tool]]
+name = "Broadcast"
+folder = "broadcast"
+group = "claude"
+about = "Dated notes that every Claude Code project reads."
+programs = ["broadcast"]
+
+[[tool]]
+name = "Limit Watchdog"
+folder = "limit-watchdog"
+group = "claude"
+about = "Keeps Claude Code background agents going across usage limits."
+programs = ["lw"]
+crate = "lw"
+extra = ["skill"]
+
+[[tool]]
+name = "Release Scrub"
+folder = "release-scrub"
+group = "claude"
+about = "Finds secrets and personal data in a project before a release."
+programs = ["release-scrub"]

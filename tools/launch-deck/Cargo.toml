@@ -1,0 +1,30 @@
+[package]
+name = "launch-deck"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.88"
+description = "One shortcut opens a search box over your own tools, apps, games and project folders. Windows."
+license = "MIT"
+publish = false
+
+[dependencies]
+base64 = "0.22.1"
+png = "0.18.1"
+serde = { version = "1.0.229", features = ["derive"] }
+serde_json = "1.0.154"
+tao = "0.37.1"
+toml = "1.1.8"
+wry = "0.57.0"
+windows = { version = "0.62.2", features = [
+  "Win32_Foundation", "Win32_Graphics_Dwm", "Win32_Graphics_Gdi", "Win32_NetworkManagement_IpHelper", "Win32_Networking_WinSock",
+  "Win32_System_Console", "Win32_System_Diagnostics_ToolHelp", "Win32_System_Com", "Win32_System_LibraryLoader",
+  "Win32_System_Registry", "Win32_System_SystemInformation", "Win32_System_Threading", "Win32_UI_Accessibility", "Win32_UI_Input_KeyboardAndMouse", "Win32_UI_Shell",
+  "Win32_UI_Shell_Common", "Win32_UI_WindowsAndMessaging"] }
+
+[build-dependencies]
+winresource = "0.1.34"
+
+[profile.release]
+lto = "thin"
+strip = true
+opt-level = 3

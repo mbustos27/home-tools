@@ -1,0 +1,24 @@
+[package]
+name = "jbod"
+description = "The JBOD suite command line."
+edition.workspace = true
+version.workspace = true
+rust-version.workspace = true
+license.workspace = true
+
+[[bin]]
+name = "jbod"
+path = "src/main.rs"
+
+[dependencies]
+jbod_core.workspace = true
+jbod_sys.workspace = true
+jbod_ui.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+clap = { version = "4", features = ["derive"] }
+clap_complete = "4"
+
+[dev-dependencies]
+assert_cmd = "2"
+tempfile = "3"

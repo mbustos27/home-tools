@@ -1,0 +1,167 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data:; style-src 'unsafe-inline'; script-src 'unsafe-inline'">
+<title>launch-deck</title>
+<style>
+/* Same colors as budget-peek and payback. */
+:root {
+  --bg: #fff6f3; --surface: #fceae8; --surface-2: #eddcda; --text: #2d0f16; --muted: #633a41; --border: #decdcb; --edge: #a8606e;
+  --accent: #bc1e47; --accent-ink: #ffffff; --accent-soft: #f7cfd4; --ok: #1d6f33; --warn: #7f5300;
+  color-scheme: light;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #170508; --surface: #2a1217; --surface-2: #3f2a2e; --text: #f8eff0; --muted: #d3bfc1; --border: #4a3238; --edge: #b06a7a;
+    --accent: #f96985; --accent-ink: #24060f; --accent-soft: #54202e; --ok: #74cf8b; --warn: #ebb65a;
+    color-scheme: dark;
+  }
+}
+* { box-sizing: border-box; }
+html, body { height: 100%; margin: 0; }
+body { display: flex; flex-direction: column; background: var(--bg); color: var(--text); font: 15px/1.35 system-ui, "Segoe UI", sans-serif; overflow: hidden; user-select: none; cursor: default; }
+.ask { display: flex; align-items: center; gap: 12px; padding: 14px 18px; border-bottom: 1px solid var(--border); }
+.ask svg { flex: none; color: var(--accent); }
+input { flex: 1; min-width: 0; border: 0; outline: 0; background: none; color: var(--text); font: inherit; font-size: 21px; padding: 4px 0; user-select: text; }
+input::placeholder { color: var(--muted); }
+#note { padding: 9px 18px; background: var(--accent-soft); border-bottom: 1px solid var(--border); font-size: 14px; user-select: text; }
+#note:empty { display: none; }
+#list { flex: 1; overflow-y: auto; margin: 0; padding: 8px; list-style: none; scrollbar-width: thin; scrollbar-color: var(--border) transparent; scroll-padding: 8px; }
+li { display: grid; grid-template-columns: 32px minmax(0, 1fr) auto; gap: 0 12px; align-items: center; height: 50px; padding: 0 12px; border-radius: 14px; }
+li[aria-selected=true] { background: var(--surface-2); box-shadow: inset 0 0 0 1.5px var(--edge); }
+li img, .tile { width: 32px; height: 32px; border-radius: 8px; }
+li img { object-fit: contain; }
+.tile { display: grid; place-items: center; font-weight: 700; font-size: 13px; background: var(--surface-2); color: var(--muted); }
+.Tool .tile { background: var(--accent); color: var(--accent-ink); }
+.Today { height: 34px; border-radius: 10px; }
+.Today .tile { width: 26px; height: 26px; justify-self: center; font-size: 11px; background: var(--accent-soft); color: var(--text); }
+.Today + li:not(.Today) { margin-top: 17px; position: relative; }
+.Today + li:not(.Today)::before { content: ""; position: absolute; left: 12px; right: 12px; top: -9px; border-top: 1px solid var(--border); }
+.urgent { color: var(--accent); font-weight: 600; }
+.name, .about { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.name { font-weight: 600; }
+.about { font-size: 13px; color: var(--muted); }
+.side { font-size: 13px; color: var(--muted); text-align: right; white-space: nowrap; }
+.running { color: var(--ok); font-weight: 600; }
+.running::before { content: ""; display: inline-block; width: 8px; height: 8px; margin-right: 6px; border-radius: 50%; background: currentColor; }
+.built, .ready { color: var(--warn); font-weight: 600; }
+.none { display: block; height: auto; padding: 20px 12px; color: var(--muted); }
+#up { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding: 9px 18px; border-top: 1px solid var(--border); font-size: 13px; max-height: 118px; overflow-y: auto; }
+#up[hidden] { display: none; }
+#up b { color: var(--ok); font-weight: 600; margin-right: 4px; }
+#up button { font: inherit; color: var(--text); background: var(--surface); border: 1px solid var(--border); border-radius: 999px; padding: 4px 10px; min-height: 28px; }
+#up button:hover:enabled { background: var(--surface-2); border-color: var(--edge); }
+#up button span { color: var(--muted); margin-left: 6px; }
+#up button:hover:enabled span { color: var(--accent); }
+#up button:disabled { color: var(--muted); }
+#up .newer { border-color: var(--warn); color: var(--warn); font-weight: 600; }
+#up .all { margin-left: auto; background: var(--accent); border-color: var(--accent); color: var(--accent-ink); font-weight: 600; }
+#up .all:hover:enabled { background: var(--accent); filter: brightness(1.08); }
+footer { display: flex; gap: 14px; white-space: nowrap; padding: 9px 18px; border-top: 1px solid var(--border); font-size: 13px; color: var(--muted); }
+footer span:last-child { margin-left: auto; }
+kbd { font: 600 12px system-ui, "Segoe UI", sans-serif; background: var(--surface); border: 1px solid var(--border); border-radius: 5px; padding: 1px 6px; color: var(--text); }
+</style>
+<div class="ask">
+  <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m15.5 15.5 5 5"/></svg>
+  <input id="q" type="text" placeholder="Tool, app, game or folder" spellcheck="false" autocomplete="off" role="combobox" aria-expanded="true" aria-controls="list" aria-label="Search">
+</div>
+<div id="note" role="status"></div>
+<ul id="list" role="listbox" aria-label="Results"></ul>
+<div id="up" role="group" aria-label="Running tools" hidden></div>
+<footer><span><kbd>Enter</kbd> open</span><span><kbd>Esc</kbd> <span id="esc">hide</span></span><span id="shut"><kbd>Ctrl</kbd> <kbd>W</kbd> close</span><span id="again"><kbd>Ctrl</kbd> <kbd>R</kbd> restart</span><span id="fold"><kbd>Ctrl</kbd> <kbd>Enter</kbd> folder</span><span id="key"></span></footer>
+<script>
+const $ = (id) => document.getElementById(id);
+const q = $('q'), list = $('list');
+const say = (m) => window.ipc.postMessage(JSON.stringify(m));
+let rows = [], shownFor = '', at = 0, pics = {}, waiting = null, mouse = '', moved = false;
+
+function el(tag, cls, text) { const e = document.createElement(tag); if (cls) e.className = cls; if (text !== undefined) e.textContent = text; return e; }
+const letters = (n) => { const w = n.split(/[^\p{L}\p{N}]+/u).filter(Boolean); return ((w[0]?.[0] ?? '?') + (w[1]?.[0] ?? w[0]?.[1] ?? '')).toUpperCase(); };
+
+const runs = (r) => r?.state === 'running' || r?.state === 'update ready';
+function pick(i, scroll = true) {
+  at = Math.max(0, Math.min(i, rows.length - 1));
+  [...list.children].forEach((li, n) => { if (rows.length) li.setAttribute('aria-selected', n === at); });
+  q.setAttribute('aria-activedescendant', rows.length ? 'r' + at : '');
+  if (scroll) list.children[at]?.scrollIntoView({ block: 'nearest' });
+  $('shut').hidden = $('again').hidden = !runs(rows[at]);
+  $('fold').style.visibility = rows[at]?.folder ? '' : 'hidden';
+}
+function draw(keep) {
+  list.replaceChildren(...rows.map((r, i) => {
+    const li = el('li', r.kind); li.id = 'r' + i; li.setAttribute('role', 'option');
+    if (pics[r.id]) { const im = el('img'); im.src = pics[r.id]; im.alt = ''; li.append(im); } else { const t = el('span', 'tile', r.kind !== 'Today' ? letters(r.name) : r.about ? letters(r.about) : '+'); t.setAttribute('aria-hidden', 'true'); li.append(t); }
+    const mid = el('span'); mid.append(el('span', 'name', r.name)); if (r.about && r.kind !== 'Today') mid.append(el('span', 'about', r.about));
+    const side = el('span', 'side ' + r.state, r.kind === 'Today' ? r.about : r.state || r.kind);
+    if (r.side) side.append(' · ', el('span', r.urgent ? 'urgent' : '', r.side));
+    li.append(mid, side);
+    li.onclick = (e) => { pick(i, false); open(e.ctrlKey); };
+    li.onmousemove = (e) => { const p = e.screenX + ',' + e.screenY; if (p !== mouse) { mouse = p; if (i !== at) { moved = true; pick(i, false); } } };
+    return li;
+  }));
+  if (!rows.length) list.append(el('li', 'none', q.value.trim() ? 'Nothing by that name.' : 'No tools in the settings file yet. Type to find an app or game.'));
+  pick(keep);
+}
+function open(folder) {
+  if (shownFor !== q.value) { waiting = { folder }; return; } // typed faster than the list: open once it catches up
+  const r = rows[at]; if (r && (!folder || r.folder)) say({ t: 'open', id: r.id, folder });
+}
+window.deck = {
+  rows(d) {
+    const same = d.q === shownFor, was = rows[at]?.id;
+    rows = d.rows; shownFor = d.q;
+    const keep = same ? rows.findIndex((r) => r.id === was) : 0;
+    draw(Math.max(0, keep));
+    if (!same) moved = false;
+    if (!moved) list.scrollTop = 0; // rows that arrive late come in at the top
+    if (waiting && shownFor === q.value) { const w = waiting; waiting = null; open(w.folder); }
+  },
+  up(list) {
+    const box = $('up');
+    box.hidden = !list.length;
+    box.replaceChildren(el('b', '', 'Running'), ...list.map((t) => {
+      const b = el('button', '', t.closing ? t.name + ' closing…' : t.restarting ? t.name + ' restarting…' : t.name); b.type = 'button'; b.tabIndex = -1; b.disabled = t.closing || t.restarting;
+      b.setAttribute('aria-label', 'Close ' + t.name); b.title = 'Close ' + t.name;
+      if (!b.disabled) { const x = el('span', '', '✕'); x.setAttribute('aria-hidden', 'true'); b.append(x); }
+      b.onclick = () => say({ t: 'close', n: t.n });
+      return b;
+    }));
+    const newer = list.filter((t) => t.newer && !t.closing && !t.restarting).map((t) => t.name);
+    if (newer.length) {
+      const b = el('button', 'newer', newer.length === 1 ? 'Restart ' + newer[0] + ' to update' : 'Restart ' + newer.length + ' to update'); b.type = 'button'; b.tabIndex = -1;
+      b.title = newer.join(', ') + (newer.length === 1 ? ' runs' : ' run') + ' an older version than the one on the disk';
+      b.onclick = () => say({ t: 'restart updated' });
+      box.append(b);
+    }
+    if (list.filter((t) => !t.stays).length > 1) {
+      const all = el('button', 'all', 'Close all'); all.type = 'button'; all.tabIndex = -1;
+      all.disabled = list.every((t) => t.closing || t.restarting || t.stays);
+      const stays = list.filter((t) => t.stays).map((t) => t.name);
+      if (stays.length) all.title = 'Leaves ' + stays.join(', ') + ' running';
+      all.onclick = () => say({ t: 'close all' });
+      box.append(all);
+    }
+  },
+  icons(m) { pics = m; draw(at); },
+  note(t) { $('note').textContent = t; },
+  opened(key) { q.value = ''; shownFor = '\0'; waiting = null; $('esc').textContent = 'hide'; $('key').textContent = key; q.focus(); },
+};
+q.oninput = () => { $('esc').textContent = q.value ? 'clear' : 'hide'; say({ t: 'q', q: q.value }); };
+addEventListener('keydown', (e) => {
+  const page = 7, move = { ArrowDown: 1, ArrowUp: -1, PageDown: page, PageUp: -page }[e.key];
+  if (e.isComposing) return;
+  if (move) {
+    e.preventDefault(); moved = true;
+    if (Math.abs(move) === 1 && rows.length) pick((at + move + rows.length) % rows.length); else pick(at + move);
+  } else if (e.key === 'Tab') { e.preventDefault(); moved = true; if (rows.length) pick((at + (e.shiftKey ? -1 : 1) + rows.length) % rows.length); }
+  else if (e.key === 'Enter') { e.preventDefault(); if (!e.repeat) open(e.ctrlKey); }
+  else if (e.key === 'Escape') { e.preventDefault(); if (e.repeat) return; if (q.value) { q.value = ''; q.oninput(); } else say({ t: 'hide' }); }
+  else if (e.ctrlKey && /^w$/i.test(e.key)) { e.preventDefault(); const r = rows[at]; if (!e.repeat && shownFor === q.value && runs(r)) say({ t: 'close', id: r.id }); }
+  else if (e.ctrlKey && /^r$/i.test(e.key)) { e.preventDefault(); const r = rows[at]; if (!e.repeat && shownFor === q.value && runs(r)) say({ t: 'restart', id: r.id }); }
+  else if (e.key === 'F5' || (e.ctrlKey && /^[pfgjsu]$/i.test(e.key))) e.preventDefault();
+});
+document.addEventListener('mousedown', (e) => { if (e.target !== q && !$('note').contains(e.target)) e.preventDefault(); });
+document.addEventListener('contextmenu', (e) => { if (e.target !== q) e.preventDefault(); });
+say({ t: 'ready' });
+</script>
+</html>

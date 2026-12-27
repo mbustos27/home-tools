@@ -1,0 +1,19 @@
+[package]
+name = "library_sys"
+description = "Everything that touches the machine: reading and hashing files, listing the library folder, the clock, writing the manifest."
+edition.workspace = true
+version.workspace = true
+rust-version.workspace = true
+license.workspace = true
+
+[dependencies]
+library_core.workspace = true
+md-5.workspace = true
+sha2.workspace = true
+ureq.workspace = true
+
+[target.'cfg(windows)'.dependencies]
+windows-sys = { version = "0.61", features = ["Win32_Storage_FileSystem"] }
+
+[dev-dependencies]
+tempfile = "3"

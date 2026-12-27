@@ -1,0 +1,16 @@
+[package]
+name = "cache-mover"
+version = "0.1.0"
+edition = "2021"
+description = "Moves big caches that programs rebuild to a drive with room and leaves a junction, so programs keep using the same path. Dry run unless --yes; every move can be undone."
+license = "MIT"
+
+[dependencies]
+rayon = "1"
+# Scan, recognizers, drive facts and the window come from space-hunter (a sibling folder).
+space-hunter = { path = "../space-hunter" }
+
+[profile.release]
+lto = true
+codegen-units = 1
+strip = true

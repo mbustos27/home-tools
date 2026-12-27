@@ -1,0 +1,11 @@
+{
+  "title": "Example duplex document scanner",
+  "category": "scanner",
+  "price": 389.00,
+  "seller": "Example Brand",
+  "condition": "new",
+  "connection": "usb-c-5gbps",
+  "power": "included",
+  "invoice": true,
+  "expense_account": "Office Equipment"
+}

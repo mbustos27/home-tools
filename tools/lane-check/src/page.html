@@ -1,0 +1,1040 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="color-scheme" content="dark">
+<title>lane-check</title>
+<style>
+:root{--bg:#0a0d17;--glass:rgba(24,29,48,.58);--solid:#151a2b;--row:rgba(255,255,255,.035);--line:rgba(255,255,255,.09);--line2:rgba(255,255,255,.18);--ink:#eef0f9;--mute:#aab2ca;--dim:#8d96b1;--a:#a895ff;--a2:#c3b6ff;--a-ink:#110b29;--a-soft:rgba(168,149,255,.15);--win:#5fe0a0;--loss:#ff8894;--r:8px}
+*{box-sizing:border-box}
+html{background:var(--bg);color-scheme:dark}
+body{margin:0;min-height:100vh;font:13.5px/1.4 "Segoe UI Variable Text","Segoe UI Variable","Segoe UI",system-ui,-apple-system,Roboto,Helvetica,Arial,sans-serif;color:var(--ink);background:radial-gradient(820px 460px at 8% -8%,rgba(122,96,255,.34),transparent 62%),radial-gradient(640px 460px at 104% 14%,rgba(40,170,214,.2),transparent 62%),radial-gradient(900px 560px at 55% 118%,rgba(122,96,255,.16),transparent 60%) var(--bg);background-attachment:fixed}
+[hidden]{display:none!important}
+h1,h2,h3,p,ul,ol{margin:0;padding:0}
+ul,ol{list-style:none}
+button,input{font:inherit;color:inherit}
+.vh{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+.g{background:var(--glass);border:1px solid var(--line);border-radius:var(--r);-webkit-backdrop-filter:blur(18px) saturate(150%);backdrop-filter:blur(18px) saturate(150%);box-shadow:inset 0 1px 0 rgba(255,255,255,.07),0 10px 28px rgba(0,0,0,.28)}
+@supports not ((backdrop-filter:blur(1px)) or (-webkit-backdrop-filter:blur(1px))){.g{background:var(--solid)}}
+:is(button,a,input,.scroll,.side):focus-visible{outline:2px solid var(--a2);outline-offset:2px}
+
+/* controls */
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;padding:7px 12px;border-radius:6px;border:1px solid transparent;background:var(--a);color:var(--a-ink);font-weight:600;cursor:pointer;text-decoration:none;white-space:nowrap;transition:background .12s,border-color .12s}
+.btn:hover{background:var(--a2)}
+.btn.ghost{background:rgba(255,255,255,.04);border-color:var(--line2);color:var(--ink);font-weight:500}
+.btn.ghost:hover{background:rgba(255,255,255,.1);border-color:var(--a)}
+.btn.sm{padding:4px 9px;font-size:12.5px}
+.btn[aria-disabled="true"]{opacity:.5;cursor:default}
+.lnk{padding:0;border:0;background:none;color:var(--ink);cursor:pointer;text-align:left;text-decoration:underline;text-decoration-color:var(--dim);text-underline-offset:3px;border-radius:3px}
+.lnk:hover{color:var(--a2);text-decoration-color:var(--a)}
+input[type=text]{padding:7px 10px;border-radius:6px;border:1px solid var(--line2);background:rgba(8,10,20,.55);min-width:0}
+input::placeholder{color:var(--dim)}
+.tag{display:inline-block;padding:0 6px;border-radius:4px;border:1px solid var(--a);color:var(--a2);font-size:11px;font-weight:600;line-height:17px;vertical-align:1px}
+.tag.fill{background:var(--a);color:var(--a-ink)}
+.tag.off{border-color:var(--line2);color:var(--mute)}
+.dim{color:var(--dim)}
+.mute{color:var(--mute)}
+.num{font-variant-numeric:tabular-nums}
+.lbl{font-size:11px;font-weight:600;letter-spacing:.06em;text-transform:uppercase;color:var(--dim)}
+
+/* images: the box keeps its size, a broken image becomes a letter */
+.ic{display:inline-grid;place-items:center;flex:none;overflow:hidden;border-radius:6px;background:rgba(255,255,255,.07);box-shadow:inset 0 0 0 1px var(--line);color:var(--mute);font-weight:600;font-size:12px;line-height:1}
+.ic img{display:block;width:100%;height:100%;object-fit:cover}
+.ic.round{border-radius:50%}
+.ic.bare{background:none;box-shadow:none}
+
+/* top bar */
+.bar{position:sticky;top:0;z-index:5;display:flex;align-items:center;gap:14px;height:48px;padding:0 16px;border-radius:0;border-width:0 0 1px}
+.brand{display:flex;align-items:center;gap:8px;font-size:15px;font-weight:700;letter-spacing:.01em}
+.brand svg{filter:drop-shadow(0 0 6px rgba(168,149,255,.55))}
+.tabs{display:flex;align-self:stretch;gap:2px}
+.tabs button{display:flex;align-items:center;gap:7px;padding:0 14px;border:0;background:none;color:var(--mute);font-weight:600;cursor:pointer;border-bottom:2px solid transparent;border-top:2px solid transparent}
+.tabs button:hover{color:var(--ink)}
+.tabs button[aria-pressed="true"]{color:var(--ink);border-bottom-color:var(--a);background:linear-gradient(to top,var(--a-soft),transparent 70%)}
+.conn{margin-left:auto;display:flex;align-items:center;gap:8px;min-width:0;white-space:nowrap}
+.dot{width:8px;height:8px;border-radius:50%;box-shadow:inset 0 0 0 1.5px var(--dim);flex:none}
+.dot.on{background:var(--win);box-shadow:0 0 8px rgba(95,224,160,.7)}
+#who{overflow:hidden;text-overflow:ellipsis;color:var(--mute)}
+#who:not(:empty){padding-left:10px;border-left:1px solid var(--line2)}
+
+main{max-width:1080px;margin:0 auto;padding:14px 16px 72px;display:grid;gap:12px}
+.view{display:grid;gap:12px;min-width:0}
+.head{display:flex;align-items:baseline;gap:10px;margin-bottom:8px}
+.head h2{font-size:15px;font-weight:600}
+
+/* status strip */
+.strip{display:flex;align-items:center;justify-content:space-between;gap:6px 16px;flex-wrap:wrap;padding:9px 14px}
+.strip h1{font-size:17px;font-weight:600}
+.strip .hint{margin-left:10px}
+.auto{display:flex;align-items:center;gap:8px;min-width:0;flex-wrap:wrap}
+.center{display:grid;place-items:center;align-content:center;gap:6px;min-height:46vh;padding:24px;text-align:center}
+.center p{font-size:22px;font-weight:600}
+.center .mute{font-size:13.5px;font-weight:400}
+.warn{padding:8px 14px;border-left:3px solid var(--loss);color:var(--ink)}
+
+/* champion select */
+.hero{display:flex;align-items:center;gap:16px;padding:14px 16px;position:relative;overflow:hidden}
+.hero:before{content:"";position:absolute;inset:0 auto 0 0;width:260px;background:radial-gradient(220px 140px at 40px 50%,rgba(168,149,255,.26),transparent 70%);pointer-events:none}
+.hero>*{position:relative}
+.hero .ic{border-radius:10px;box-shadow:0 0 0 2px var(--a),0 0 22px rgba(168,149,255,.45);font-size:30px}
+.hero h2{font-size:30px;line-height:1.1;font-weight:700;letter-spacing:-.01em}
+.hero .meta{display:flex;align-items:center;gap:8px;margin-top:6px;color:var(--mute);font-size:14px}
+.mine{display:flex;gap:20px;padding-left:16px;border-left:1px solid var(--line2)}
+.mine b{font-size:18px}
+.links{margin-left:auto;display:flex;flex-wrap:wrap;gap:6px;justify-content:flex-end}
+.pages{display:grid;grid-template-columns:repeat(auto-fit,minmax(270px,1fr));gap:12px}
+.page{display:flex;flex-direction:column;gap:10px;padding:12px}
+.trees{display:flex;align-items:center;gap:6px;font-weight:600;flex-wrap:wrap}
+.trees .plus{color:var(--dim);font-weight:400;margin:0 2px}
+.trees .n{margin-left:auto}
+.key{display:flex;align-items:center;gap:10px}
+.key b{font-size:16px;font-weight:600;display:block}
+.rrow{display:flex;gap:5px;flex-wrap:wrap}
+.cap{font-size:12px;color:var(--mute);line-height:1.45}
+.spells{display:flex;align-items:center;gap:6px 12px;flex-wrap:wrap;padding-top:9px;border-top:1px solid var(--line)}
+.spells span{display:inline-flex;align-items:center;gap:6px}
+.page .btn{margin-top:auto}
+
+/* live game */
+.teams{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.team{padding:10px;min-width:0}
+.team h3{display:flex;align-items:center;gap:8px;font-size:12px;font-weight:600;letter-spacing:.06em;text-transform:uppercase;color:var(--mute);margin:0 2px 8px}
+.team h3:before{content:"";width:10px;height:10px;border-radius:2px;background:var(--a)}
+.team.foe h3:before{background:var(--loss);transform:rotate(45deg) scale(.85)}
+.team ul{display:grid;gap:5px}
+.pl{display:grid;grid-template-columns:40px minmax(0,1fr);gap:0 10px;align-items:center;padding:6px 8px;border-radius:6px;background:var(--row);border:1px solid transparent}
+.pl.you{background:var(--a-soft);border-color:rgba(168,149,255,.5)}
+.pl .l1{display:flex;align-items:center;gap:8px;min-width:0}
+.pl .l1 b{font-weight:600;white-space:nowrap}
+.pl .who{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--mute)}
+.pl .who.lnk{color:var(--ink)}
+.rk{margin-left:auto;display:flex;align-items:center;gap:5px;white-space:nowrap;font-weight:600;font-size:12.5px}
+.st{display:grid;grid-template-columns:188px 96px auto;gap:0 8px;margin-top:3px;font-size:12.5px;white-space:nowrap}
+.st>span{display:inline-flex;align-items:center;gap:5px}
+.st .k{color:var(--dim)}
+.wr{width:44px;height:4px;border-radius:2px;background:rgba(255,255,255,.12);overflow:hidden;flex:none}
+.wr i{display:block;height:100%;background:var(--win)}
+.wr.lo i{background:var(--loss)}
+.sk{display:inline-block;height:10px;width:90px;border-radius:3px;background:linear-gradient(90deg,rgba(255,255,255,.07) 25%,rgba(255,255,255,.17) 50%,rgba(255,255,255,.07) 75%);background-size:200% 100%;animation:sh 1.3s linear infinite}
+@keyframes sh{to{background-position:-200% 0}}
+
+/* lookup */
+.look{padding:12px 14px}
+.look form{display:flex;gap:8px}
+.look input{flex:1 1 220px;max-width:340px}
+.prof{display:flex;align-items:center;gap:12px 22px;flex-wrap:wrap;margin:14px 0 10px;padding-top:12px;border-top:1px solid var(--line)}
+.prof .id{display:flex;align-items:center;gap:12px;margin-right:auto}
+.prof h3{font-size:20px;font-weight:700;line-height:1.15}
+.stat{display:grid;gap:2px}
+.stat b{font-size:16px;font-weight:600}
+.stat .wr{width:100%;min-width:96px}
+
+/* tables */
+.scroll{overflow-x:auto;border-radius:6px}
+table{border-collapse:collapse;width:100%;font-variant-numeric:tabular-nums}
+th,td{text-align:left;padding:5px 10px;white-space:nowrap;font-weight:400;border-bottom:1px solid var(--line)}
+thead th{font-size:11px;font-weight:600;letter-spacing:.06em;text-transform:uppercase;color:var(--dim);border-bottom-color:var(--line2)}
+tbody tr:last-child>*{border-bottom:0}
+tbody th{font-weight:600}
+.cell{display:flex;align-items:center;gap:8px}
+.r{text-align:right}
+tr.w>:first-child{box-shadow:inset 3px 0 var(--win)}
+tr.l>:first-child{box-shadow:inset 3px 0 var(--loss)}
+.win{color:var(--win);font-weight:600}
+.loss{color:var(--loss);font-weight:600}
+
+/* deadlock */
+.tools{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+.seg{display:inline-flex;border:1px solid var(--line2);border-radius:6px;overflow:hidden;background:rgba(8,10,20,.4)}
+.seg button{padding:6px 14px;border:0;border-left:1px solid var(--line);background:none;color:var(--mute);cursor:pointer;font-weight:500;box-shadow:inset 0 -2px transparent}
+.seg button:first-child{border-left:0}
+.seg button:hover{color:var(--ink);background:rgba(255,255,255,.06)}
+.seg button[aria-pressed="true"]{background:var(--a-soft);color:var(--ink);font-weight:600;box-shadow:inset 0 -2px var(--a)}
+.seg button:focus-visible{outline-offset:-2px}
+.dl{display:grid;grid-template-columns:minmax(0,1fr);gap:12px;align-items:start}
+.dl.open{grid-template-columns:minmax(0,1fr) 390px}
+.tier{padding:4px 6px 6px;min-width:0}
+.tier th button{all:unset;cursor:pointer;display:inline-flex;align-items:center;gap:4px;border-radius:3px}
+.tier th button:hover{color:var(--ink)}
+.tier th button:focus-visible{outline:2px solid var(--a2);outline-offset:3px}
+.tier th[aria-sort] button{color:var(--a2)}
+.tier th button:after{content:"";width:8px}
+.tier th[aria-sort="descending"] button:after{content:"▼";font-size:8px}
+.tier th[aria-sort="ascending"] button:after{content:"▲";font-size:8px}
+.tier tbody tr,tr.go{cursor:pointer}
+:is(.tier tbody tr,tr.go):hover>*{background:rgba(255,255,255,.045)}
+tr.you>*{background:var(--a-soft)}
+.teams .pn{max-width:130px}
+.tier tbody tr.sel>*{background:var(--a-soft)}
+.tier tbody tr.sel>:first-child{box-shadow:inset 3px 0 var(--a)}
+.tier .pos{display:inline-block;width:18px;color:var(--dim);font-weight:400;font-size:12px;text-align:right}
+.cb{position:relative;width:104px;height:6px;border-radius:3px;background:rgba(255,255,255,.09);flex:none}
+.cb:before{content:"";position:absolute;left:50%;top:-3px;bottom:-3px;width:1px;background:var(--mute)}
+.cb i{position:absolute;top:0;bottom:0;border-radius:3px;background:var(--win)}
+.cb.lo i{background:var(--loss)}
+.side{position:sticky;top:60px;max-height:calc(100vh - 72px);overflow:auto;padding:12px;display:grid;gap:14px;align-content:start}
+.dh{display:flex;align-items:center;gap:12px}
+.dh h2{font-size:22px;font-weight:700;line-height:1.1}
+.dh .btn{margin-left:auto;align-self:flex-start}
+.trio{display:flex;gap:16px;margin-top:4px}
+.sec h3{margin-bottom:6px}
+.rows li{display:flex;align-items:center;gap:8px;padding:4px 0;border-bottom:1px solid var(--line)}
+.rows li:last-child{border-bottom:0}
+.rows .nm{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;flex:1}
+.rows .v{font-weight:600}
+.duo{display:grid;grid-template-columns:1fr 1fr;gap:14px}
+.build{display:grid!important;grid-template-columns:minmax(0,1fr) auto;gap:2px 10px;padding:7px 0!important}
+.build b{font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.build .no{font-family:Consolas,"Cascadia Mono",monospace;font-size:13px;color:var(--a2)}
+.build>:not(.btn){grid-column:1}
+.build .btn{grid-column:2;grid-row:1/3;align-self:center}
+.ph{display:flex;align-items:center;gap:10px 24px;flex-wrap:wrap;padding:12px 14px}
+.ph .id{display:grid;gap:2px;margin-right:auto;min-width:0}
+.ph h2{font-size:26px;font-weight:700;line-height:1.1;overflow-wrap:anywhere}
+.ph .rank{display:flex;align-items:center;gap:10px}
+.box{padding:10px 12px 6px;min-width:0}
+.box h3{margin-bottom:4px}
+.cols{display:grid;grid-template-columns:repeat(auto-fit,minmax(400px,1fr));gap:12px;align-items:start}
+.pn{display:block;max-width:230px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.found{display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:5px;padding:2px 0 6px}
+.found button{display:flex;align-items:baseline;gap:8px;width:100%;padding:7px 10px;border-radius:6px;border:1px solid transparent;background:var(--row);cursor:pointer;text-align:left}
+.found button:hover{border-color:var(--a);background:var(--a-soft)}
+.found b{font-weight:600;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.found span{margin-left:auto;flex:none;font-size:12px}
+
+/* toast */
+.toast{position:fixed;left:50%;bottom:16px;z-index:9;transform:translateX(-50%);display:flex;align-items:center;gap:10px;width:max-content;max-width:min(620px,calc(100vw - 32px));padding:9px 10px 9px 14px;border-left:3px solid var(--loss);background:rgba(20,24,40,.92)}
+.toast.ok{border-left-color:var(--win)}
+.toast button{all:unset;cursor:pointer;padding:0 6px;font-size:16px;line-height:1.2;color:var(--mute);border-radius:4px}
+.toast button:hover{color:var(--ink)}
+.toast button:focus-visible{outline:2px solid var(--a2)}
+
+@media (max-width:900px){.teams{grid-template-columns:1fr}.dl.open{grid-template-columns:minmax(0,1fr)}.dl.open .side{order:-1;position:static;max-height:none}}
+@media (max-width:760px){.bar{gap:10px;padding:0 10px}.tabs button{padding:0 9px}#who{display:none}main{padding:10px 10px 72px}.hero h2{font-size:26px}.cb{width:72px}}
+@media (max-width:520px){.brand span{display:none}.hero{flex-wrap:wrap}.links{margin-left:0;justify-content:flex-start}.duo{grid-template-columns:1fr}.st{display:flex;flex-wrap:wrap;gap:2px 12px}}
+@media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important;scroll-behavior:auto!important}}
+</style>
+</head>
+<body>
+<header class="bar g">
+  <div class="brand"><svg width="18" height="18" viewBox="0 0 18 18" aria-hidden="true"><path d="M9 1 17 9 9 17 1 9Z" fill="#a895ff"/><path d="M5.4 9.2 8 11.7 12.7 6.6" fill="none" stroke="#110b29" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg><span>lane-check</span></div>
+  <nav class="tabs" aria-label="Game">
+    <button type="button" id="tabLeague" aria-pressed="true"><span class="dot" id="dotLeague"></span>League<span class="vh" id="saidLeague"></span></button>
+    <button type="button" id="tabDeadlock" aria-pressed="false"><span class="dot" id="dotDeadlock" hidden></span>Deadlock<span class="vh" id="saidDeadlock"></span></button>
+  </nav>
+  <div class="conn"><span id="status">Checking…</span><span id="who"></span></div>
+  <button type="button" id="quit" class="btn ghost sm">Quit</button>
+</header>
+<div class="toast g" id="toast" hidden><div id="msg" role="status"></div><button type="button" id="msgX" aria-label="Dismiss message">×</button></div>
+<main>
+  <div class="center g" id="halt" role="status" hidden></div>
+  <div class="view" id="league">
+    <div class="strip g" id="strip" hidden>
+      <div><h1 id="phase" style="display:inline"></h1><span class="hint mute" id="hint"></span></div>
+      <div class="auto" id="auto"></div>
+    </div>
+    <div class="warn g" id="prob" hidden></div>
+    <div class="center g" id="empty"><p id="emptyText">Checking…</p><span class="mute" id="emptySub"></span></div>
+    <section class="view" id="pick" aria-labelledby="champ" hidden>
+      <div class="hero g" id="hero"></div>
+      <div class="pages" id="pages"></div>
+    </section>
+    <section id="scout" aria-labelledby="scoutTitle" hidden>
+      <div class="head"><h2 id="scoutTitle">Live game</h2><span class="mute" id="scoutSub"></span></div>
+      <div class="teams" id="teams"></div>
+    </section>
+    <section class="look g" id="lookup" aria-labelledby="lookupTitle" hidden>
+      <div class="head"><h2 id="lookupTitle">Player lookup</h2></div>
+      <form id="lookupForm">
+        <input id="riotId" type="text" placeholder="Name#TAG, empty for you" aria-label="Riot ID" autocomplete="off" spellcheck="false" maxlength="60">
+        <button id="lookupGo" class="btn" type="submit">Look up</button>
+      </form>
+      <div id="result"></div>
+    </section>
+  </div>
+  <div class="view" id="deadlock" hidden>
+    <div class="tools">
+      <div class="seg" id="dlViews" role="group" aria-label="Deadlock view"></div>
+      <div class="seg" id="ranks" role="group" aria-label="Rank"></div>
+      <span class="mute" id="dlUpdated"></span>
+    </div>
+    <div class="dl" id="dlGrid">
+      <section class="tier g" aria-label="Hero tier list">
+        <div class="scroll" id="dlScroll" tabindex="0" role="group" aria-label="Hero tier table">
+          <table>
+            <thead><tr id="dlHead"></tr></thead>
+            <tbody id="dlBody"></tbody>
+          </table>
+        </div>
+      </section>
+      <section class="side g" id="dlSide" aria-label="Hero detail" tabindex="-1" hidden></section>
+    </div>
+    <div class="view" id="dlMatch" hidden></div>
+    <div class="view" id="dlMe" hidden></div>
+    <div class="view" id="dlFind" hidden>
+      <section class="look g" aria-label="Find player">
+        <form id="dlForm">
+          <input id="dlQ" type="text" placeholder="Steam name or ID" aria-label="Steam name or ID" autocomplete="off" spellcheck="false" maxlength="60">
+          <button id="dlGo" class="btn" type="submit">Search</button>
+        </form>
+      </section>
+      <div class="view" id="dlFound"></div>
+    </div>
+  </div>
+</main>
+<script>
+const $ = id => document.getElementById(id);
+const HEADERS = {"Content-Type":"application/json","X-Lane-Check":"1"};
+const LIVE = ["GameStart","InProgress","Reconnect"];
+const PHASE = {None:"Idle",Lobby:"In lobby",Matchmaking:"In queue",CheckedIntoTournament:"In queue",ReadyCheck:"Ready check",ChampSelect:"Champion select",GameStart:"Game starting",InProgress:"In game",Reconnect:"Reconnecting",WaitingForStats:"Game ended",PreEndOfGame:"Game ended",EndOfGame:"End of game",TerminatedInError:"Game ended"};
+const POS = {TOP:"Top",JUNGLE:"Jungle",MIDDLE:"Mid",BOTTOM:"Bot",UTILITY:"Support"};
+const DASH = "–", HIDDEN = "Hidden or bot", GONE = "lane-check is not running.";
+let pickKey = "", scoutKey = "", autoKey = "", scoutDone = false, ticking = false, applying = false, lookups = 0, stopped = false, tab = "league", msgTimer = 0, last = null, seen = null, picked = 0, after = 0;
+
+function el(tag, cls, text){ const e = document.createElement(tag); if (cls) e.className = cls; if (text !== undefined && text !== null) e.textContent = text; return e; }
+function btn(cls, text){ const b = el("button", cls, text); b.type = "button"; return b; }
+function set(e, text){ if (e.textContent !== text) e.textContent = text; }
+function same(a, b){ return a != null && b != null && String(a) === String(b); }
+function list(v){ return Array.isArray(v) ? v : []; }
+function store(key, value){ try { if (value === undefined) return localStorage.getItem(key); localStorage.setItem(key, value); } catch {} return null; }
+function say(text, ok){
+  set($("msg"), String(text));
+  $("toast").className = "toast g" + (ok ? " ok" : "");
+  $("toast").hidden = false;
+  clearTimeout(msgTimer);
+  msgTimer = setTimeout(hush, ok ? 6000 : 12000);
+}
+function hush(){ clearTimeout(msgTimer); $("toast").hidden = true; $("msg").textContent = ""; }
+
+/* Same-server image in a fixed box. A missing id or a broken image leaves the first letter. */
+function pic(kind, id, size, alt, cls){
+  const box = el("span", "ic" + (cls ? " " + cls : "")), letter = (alt || "").trim().charAt(0).toUpperCase();
+  box.style.width = box.style.height = size + "px";
+  if (alt) box.title = alt;
+  const bare = () => { box.classList.remove("bare"); box.append(el("span", "", letter)); box.lastChild.setAttribute("aria-hidden", "true"); };
+  if (id === undefined || id === null || id === "") { bare(); return box; }
+  const i = document.createElement("img");
+  i.loading = "lazy"; i.width = i.height = size; i.alt = alt || "";
+  i.addEventListener("error", () => { i.hidden = true; bare(); });
+  i.src = "/img/" + kind + "/" + encodeURIComponent(String(id).toLowerCase());
+  box.append(i);
+  return box;
+}
+function games(r){ const w = r ? Number(r.wins) || 0 : 0, l = r ? Number(r.losses) || 0 : 0; return {w, l, n: w + l, p: w + l > 0 ? Math.round(100 * w / (w + l)) : null}; }
+function record(r){ const g = games(r); return g.n ? g.w + "-" + g.l : DASH; }
+function wr(p){ const b = el("span", "wr" + (p < 50 ? " lo" : "")), i = el("i"); i.style.width = Math.max(0, Math.min(100, p)) + "%"; b.append(i); b.setAttribute("aria-hidden", "true"); return b; }
+/* The year shows when it is not this year. */
+function when(ms){
+  if (!(ms > 0)) return DASH;
+  const d = new Date(ms), o = {month:"short", day:"numeric", hour:"numeric", minute:"2-digit", hour12:true};
+  if (d.getFullYear() !== new Date().getFullYear()) o.year = "numeric";
+  return d.toLocaleString("en-US", o);
+}
+function pct(v){ return typeof v === "number" && isFinite(v) ? v.toFixed(1) + "%" : DASH; }
+function count(v){ return typeof v === "number" && isFinite(v) ? Math.round(v).toLocaleString("en-US") : DASH; }
+async function post(path, body){
+  const r = await fetch(path, {method:"POST", headers:HEADERS, body:JSON.stringify(body)});
+  let json = {};
+  try { json = await r.json() || {}; } catch {}
+  return {ok: r.ok, json};
+}
+async function get(path){ const r = await fetch(path); let j = null; try { j = await r.json(); } catch {} return j && typeof j === "object" ? j : {problem: "No answer from lane-check."}; }
+
+/* ---------- League: champion select ---------- */
+/* The champion goes along so the server can refuse if it changed since the list was drawn. */
+async function apply(index, champion, button){
+  if (applying) return;
+  applying = true;
+  button.setAttribute("aria-disabled", "true");
+  try {
+    const r = await post("/api/runes/apply", {index, champion});
+    if (r.ok) say(r.json.applied || "Rune page set.", true); else say(r.json.error || "That did not work.", false);
+  } catch { say(GONE, false); }
+  button.removeAttribute("aria-disabled");
+  applying = false;
+}
+
+function runePage(p, i, champion){
+  const card = el("article", "page g"), trees = el("div", "trees"), runes = list(p.runes), ids = list(p.rune_ids);
+  const title = (p.primary || DASH) + " + " + (p.secondary || DASH);
+  trees.append(pic("lol/style", p.primary_id, 22, p.primary, "bare"), el("span", "", p.primary || DASH), el("span", "plus", "+"),
+    pic("lol/style", p.secondary_id, 22, p.secondary, "bare"), el("span", "", p.secondary || DASH), el("span", "lbl n", "Page " + (i + 1)));
+  card.append(trees);
+  if (runes.length) {
+    const key = el("div", "key"), text = el("div"), row = el("div", "rrow");
+    text.append(el("span", "lbl", "Keystone"), el("b", "", runes[0]));
+    key.append(pic("lol/perk", ids[0], 46, runes[0], "round bare"), text);
+    runes.slice(1).forEach((name, n) => row.append(pic("lol/perk", ids[n + 1], 28, name, "round")));
+    card.append(key, row, el("div", "cap", runes.slice(1).join(" · ")));
+  }
+  const spells = el("div", "spells"), sids = list(p.spell_ids);
+  list(p.spells).forEach((name, n) => { const s = el("span"); s.append(pic("lol/spell", sids[n], 24, name), name); spells.append(s); });
+  if (spells.firstChild) card.append(spells);
+  const use = btn("btn", "Use this page");
+  use.setAttribute("aria-label", "Use page " + (i + 1) + ": " + title);
+  use.addEventListener("click", () => apply(i, champion, use));
+  card.append(use);
+  return card;
+}
+
+function drawPick(pick){
+  $("pick").hidden = !pick;
+  if (!pick) { pickKey = ""; return; }
+  const key = JSON.stringify(pick);
+  if (key === pickKey) return;
+  pickKey = key;
+  const pages = $("pages"), hero = $("hero"), name = pick.champion || "Champion";
+  const at = [...pages.querySelectorAll("button")].indexOf(document.activeElement);
+  const text = el("div"), meta = el("div", "meta"), links = el("div", "links"), h = el("h2", "", name);
+  h.id = "champ";
+  if (pick.position) meta.append(POS[pick.position] || pick.position);
+  meta.append(el("span", "tag " + (pick.locked ? "fill" : "off"), pick.locked ? "Locked" : "Not locked"));
+  text.append(h, meta);
+  const parts = [pic("lol/champion", pick.champion_id, 84, name), text], you = pick.you;
+  if (you) {
+    const mine = el("div", "mine"), g = games(you), m = [you.mastery_level, typeof you.mastery_points === "number" ? count(you.mastery_points) : null].filter(v => v !== undefined && v !== null);
+    const add = (k, v) => { const s = el("div", "stat"); s.append(el("span", "lbl", k), el("b", "num", v)); mine.append(s); };
+    add("Last 20 on " + name, g.n ? g.w + "-" + g.l : "None");
+    if (m.length) add("Mastery", m.join(" · "));
+    parts.push(mine);
+  }
+  list(pick.links).forEach(l => {
+    let safe = false;
+    try { safe = new URL(l.url).protocol === "https:"; } catch {}
+    if (!safe || !l.name) return;
+    const a = el("a", "btn ghost sm", l.name + " ↗");
+    a.href = l.url; a.target = "_blank"; a.rel = "noopener noreferrer";
+    links.append(a);
+  });
+  hero.replaceChildren(...parts, links);
+  pages.replaceChildren(...list(pick.pages).map((p, i) => runePage(p || {}, i, pick.champion || "")));
+  if (!pages.firstChild) pages.append(el("div", "warn g", "No recommended page for this champion."));
+  if (at >= 0) { const again = pages.querySelectorAll("button")[at]; if (again) again.focus(); }
+}
+
+/* ---------- League: live game ---------- */
+function stat(label, value, extra){ const s = el("span"); s.append(el("span", "k", label), el("span", "num", value)); if (extra) s.append(...extra); return s; }
+function rankBox(p, size){
+  const r = el("span", "rk");
+  if (p.tier) r.append(pic("lol/rank", p.tier, size, "", "bare"));
+  r.append(p.rank || DASH);
+  return r;
+}
+function player(p){
+  const li = el("li", "pl" + (p.you ? " you" : "")), body = el("div"), l1 = el("div", "l1"), st = el("div", "st");
+  l1.append(el("b", "", p.champion || DASH));
+  if (p.you) l1.append(el("span", "tag fill", "You"));
+  if (p.loading) {
+    l1.append(el("span", "sk"), el("span", "vh", "Loading"));
+    st.append(el("span", "sk")); st.lastChild.style.width = "190px";
+  } else {
+    const name = p.name || DASH;
+    if (p.you || (name !== HIDDEN && name.includes("#"))) {
+      const b = btn("lnk who", name);
+      b.dataset.who = p.you ? "" : name;
+      b.setAttribute("aria-label", "Look up " + name);
+      b.addEventListener("click", () => { $("riotId").value = b.dataset.who; lookup(); });
+      l1.append(b);
+    } else l1.append(el("span", "who", name));
+    l1.append(rankBox(p, 22));
+    const g = games(p.ranked);
+    st.append(stat("Ranked", record(p.ranked), g.n ? [el("span", "num mute", g.p + "%"), wr(g.p)] : null),
+      stat("Last 20", record(p.recent)), stat("On champ", record(p.on_champion)));
+  }
+  body.append(l1, st);
+  li.append(pic("lol/champion", p.champion_id, 40, p.champion), body);
+  return li;
+}
+function team(title, rows, foe){
+  const box = el("section", "team g" + (foe ? " foe" : "")), ul = el("ul");
+  box.setAttribute("aria-label", title);
+  ul.append(...list(rows).map(p => player(p || {})));
+  box.append(el("h3", "", title), ul);
+  return box;
+}
+function drawScout(j){
+  if (!j || !j.active) { set($("scoutSub"), "Waiting for the player list."); return; }
+  const left = Number(j.loading) || 0;
+  set($("scoutSub"), left ? "Loading " + left + (left === 1 ? " player…" : " players…") : "");
+  if (!left) scoutDone = true;
+  const key = JSON.stringify([j.mine, j.enemy]);
+  if (key === scoutKey) return;
+  scoutKey = key;
+  const teams = $("teams"), focused = document.activeElement, who = focused && teams.contains(focused) ? focused.dataset.who : undefined;
+  teams.replaceChildren(team("Your team", j.mine), team("Enemy team", j.enemy, true));
+  if (who !== undefined) { const again = [...teams.querySelectorAll("button")].find(b => b.dataset.who === who); if (again) again.focus(); }
+}
+
+/* ---------- League: lookup ---------- */
+function bigStat(label, r){
+  const g = games(r), s = el("div", "stat");
+  s.append(el("span", "lbl", label), el("b", "num", g.n ? g.w + "-" + g.l + " · " + g.p + "%" : DASH));
+  if (g.n) s.append(wr(g.p));
+  return s;
+}
+function drawResult(j){
+  const prof = el("div", "prof"), id = el("div", "id"), text = el("div"), rank = el("div", "stat"), matches = list(j.matches);
+  text.append(el("h3", "", j.name || "Unknown player"), el("span", "mute", j.level ? "Level " + j.level : ""));
+  if (j.tier) id.append(pic("lol/rank", j.tier, 52, "", "bare"));
+  id.append(text);
+  rank.append(el("span", "lbl", "Rank"), el("b", "", j.rank || DASH));
+  prof.append(id, rank, bigStat("Ranked", j.ranked), bigStat("Last " + (matches.length || 20), j.recent));
+  if (!matches.length) return $("result").replaceChildren(prof, el("p", "mute", "No recent matches."));
+  const wrap = el("div", "scroll"), t = el("table"), head = el("thead"), hr = el("tr"), body = el("tbody");
+  t.append(el("caption", "vh", "Last " + matches.length + (matches.length === 1 ? " match" : " matches")));
+  ["Champion", "Result", "K/D/A", "Queue", "When", "Length"].forEach(h => { const th = el("th", "", h); th.scope = "col"; hr.append(th); });
+  matches.forEach(m => {
+    const tr = el("tr", m.win ? "w" : "l"), th = el("th"), c = el("span", "cell"), res = el("td");
+    th.scope = "row";
+    c.append(pic("lol/champion", m.champion_id, 26, m.champion), m.champion || DASH);
+    th.append(c);
+    res.append(el("span", m.win ? "win" : "loss", m.win ? "Win" : "Loss"));
+    tr.append(th, res, el("td", "", m.kda || DASH), el("td", "mute", m.queue || DASH), el("td", "mute", when(m.when)), el("td", "mute", m.minutes > 0 ? m.minutes + " min" : DASH));
+    body.append(tr);
+  });
+  head.append(hr); t.append(head, body); wrap.append(t);
+  wrap.tabIndex = 0; wrap.setAttribute("role", "group"); wrap.setAttribute("aria-label", "Match list");
+  $("result").replaceChildren(prof, wrap);
+}
+let selfShown = false;
+async function lookup(){
+  const run = ++lookups, go = $("lookupGo");
+  set(go, "Looking up…");
+  go.setAttribute("aria-busy", "true");
+  let r = null;
+  try { r = await post("/api/lookup", {id: $("riotId").value.trim()}); } catch {}
+  if (run !== lookups) return;
+  set(go, "Look up");
+  go.removeAttribute("aria-busy");
+  if (!r) return say(GONE, false);
+  if (!r.ok) return say(r.json.error || "That lookup did not work.", false);
+  hush();
+  drawResult(r.json);
+  $("lookup").scrollIntoView({block: "nearest"});
+}
+
+/* ---------- League: state ---------- */
+function drawAuto(a){
+  const key = JSON.stringify(a || null);
+  if (key === autoKey) return;
+  autoKey = key;
+  const box = $("auto");
+  box.replaceChildren();
+  if (!a) return;
+  box.append(el("span", "mute", "Auto-apply on lock-in:"), el("span", "tag " + (a.on ? "fill" : "off"), a.on ? "on" : "off"));
+  if (a.last) box.append(el("span", "mute", a.last));
+}
+/* Each tab carries its own game's state; the text at the right is about the tab being shown. */
+function lamp(k, on, text){
+  const c = "dot" + (on ? " on" : ""), d = $("dot" + k), b = $("tab" + k), t = text ? k + ", " + text : "";
+  if (d.className !== c) d.className = c;
+  d.hidden = !text;
+  set($("said" + k), text ? ", " + text : "");
+  if (b.title !== t) b.title = t;
+}
+function topBar(){
+  if (stopped) return;
+  const s = last || {}, on = s.client === "connected", who = s.summoner, d = s.games && s.games.deadlock;
+  const dt = d ? d.running ? "running" : d.installed === false ? "not installed" : "not running" : "";
+  lamp("League", on, last ? on ? "client connected" : s.client === "starting" ? "client starting" : "not running" : "");
+  lamp("Deadlock", d && d.running, dt);
+  if (tab === "deadlock") { set($("status"), last ? "Deadlock" + (dt ? " " + dt : "") : "Checking…"); set($("who"), me.name); return; }
+  set($("status"), !last ? "Checking…" : on ? "Connected" : s.client === "closed" ? "Client closed" : s.client === "starting" ? "Client starting" : "Not running");
+  set($("who"), on && who && who.name ? who.name + (who.tag ? "#" + who.tag : "") + (who.level ? " · Level " + who.level : "") : "");
+}
+/* A game that starts gets its tab, once, unless a tab was picked by hand in the last 2 minutes. */
+function follow(s){
+  const g = s.games;
+  if (!g) return;
+  const now = {league: !!(g.lol && g.lol.running), deadlock: !!(g.deadlock && g.deadlock.running)};
+  if (!seen) {
+    const busy = s.client === "connected" && (s.phase === "ChampSelect" || LIVE.includes(s.phase));
+    if (!store("lanecheck.tab") && now.deadlock && !busy) show("deadlock");
+  } else {
+    for (const k in now) if (now[k] && !seen[k] && tab !== k && Date.now() - picked > 120000) show(k);
+    // A match probably just ended: My profile reloads once, a minute later.
+    if (seen.deadlock && !now.deadlock) { clearTimeout(after); after = setTimeout(() => { me.at = 0; if (tab === "deadlock" && !stopped) loadMe(); }, 60000); }
+  }
+  seen = now;
+}
+function draw(s){
+  const on = s.client === "connected", live = on && LIVE.includes(s.phase);
+  topBar();
+  $("strip").hidden = !on;
+  set($("phase"), on ? PHASE[s.phase] || s.phase || "Idle" : "");
+  set($("hint"), !on || s.pick || live ? "" : s.phase === "ChampSelect" ? "Pick a champion." : "");
+  drawAuto(on ? s.auto : null);
+  $("prob").hidden = !s.problem;
+  set($("prob"), s.problem || "");
+  $("empty").hidden = on;
+  set($("emptyText"), s.client === "closed" ? "Open the League client." : s.client === "starting" ? "League client is starting." : GONE);
+  set($("emptySub"), s.client === "closed" || s.client === "starting" ? "" : "Start lane-check again.");
+  drawPick(on ? s.pick : null);
+  $("lookup").hidden = !on;
+  // Nothing else to show: load your own profile once, without a click.
+  if (!on) selfShown = false;
+  else if (!selfShown && tab === "league" && !s.pick && !live && !$("riotId").value.trim() && !$("result").childElementCount) { selfShown = true; lookup(); }
+  $("scout").hidden = !live;
+  if (!live && (scoutKey || scoutDone || $("scoutSub").textContent)) { scoutDone = false; scoutKey = ""; $("teams").replaceChildren(); $("scoutSub").textContent = ""; }
+  return live;
+}
+async function tick(){
+  if (ticking || stopped || document.visibilityState !== "visible") return;
+  ticking = true;
+  try {
+    let s = {client: "offline"};
+    try { s = await (await fetch("/api/state")).json() || s; } catch {}
+    if (stopped) return;
+    last = s;
+    follow(s);
+    if (draw(s) && !scoutDone && tab === "league") {
+      try { drawScout(await (await fetch("/api/scout")).json()); } catch {}
+    }
+  } finally { ticking = false; }
+}
+
+/* ---------- Deadlock ---------- */
+const RANKS = [["all", "All"], ["low", "Low"], ["mid", "Mid"], ["high", "High"]];
+const COLS = [["name", "Hero", 1], ["win_rate", "Win rate", -1], ["pick_rate", "Pick rate", -1], ["matches", "Matches", -1]];
+const dl = {view: "heroes", rank: "all", sort: "win_rate", dir: -1, heroes: null, at: 0, seq: 0, sel: null, selName: "", dseq: 0, from: null, match: false, mseq: 0};
+
+/* A bar that grows right of the 50% mark for a winning rate, left for a losing one. Full at 8 points. */
+function centered(v){
+  const b = el("span", "cb" + (v < 50 ? " lo" : "")), i = el("i"), w = Math.min(50, Math.abs(v - 50) * 6.25);
+  i.style.width = w + "%"; i.style.left = (v < 50 ? 50 - w : 50) + "%";
+  b.append(i); b.setAttribute("aria-hidden", "true");
+  return b;
+}
+function rate(v){
+  const td = el("td"), c = el("span", "cell");
+  c.append(el("b", "", pct(v)));
+  if (typeof v === "number") c.append(centered(v));
+  td.append(c);
+  return td;
+}
+function skeleton(n){
+  const rows = [];
+  for (let r = 0; r < n; r++) { const tr = el("tr"), td = el("td"); td.colSpan = 4; td.append(el("span", "sk")); td.firstChild.style.width = 40 + (r * 37) % 45 + "%"; tr.append(td); rows.push(tr); }
+  return rows;
+}
+function drawHeroes(){
+  const body = $("dlBody"), at = document.activeElement && body.contains(document.activeElement) ? document.activeElement.dataset.id : null;
+  [...$("dlHead").children].forEach(th => { if (th.dataset.k === dl.sort) th.setAttribute("aria-sort", dl.dir < 0 ? "descending" : "ascending"); else th.removeAttribute("aria-sort"); });
+  if (!dl.heroes) return body.replaceChildren(...skeleton(12));
+  if (!dl.heroes.length) { const tr = el("tr"), td = el("td", "mute", "No data."); td.colSpan = 4; tr.append(td); return body.replaceChildren(tr); }
+  const k = dl.sort, rows = dl.heroes.slice().sort((a, b) => dl.dir * (k === "name" ? String(a.name).localeCompare(String(b.name)) : (Number(a[k]) || 0) - (Number(b[k]) || 0)));
+  body.replaceChildren(...rows.map((h, n) => {
+    const tr = el("tr", h.id === dl.sel ? "sel" : ""), th = el("th"), c = el("span", "cell"), b = btn("lnk", h.name || DASH);
+    th.scope = "row";
+    b.dataset.id = h.id;
+    b.setAttribute("aria-label", (h.name || "Hero") + ", open detail");
+    c.append(el("span", "pos", n + 1), pic("dl/hero", h.id, 26, h.name), b);
+    th.append(c);
+    tr.append(th, rate(h.win_rate), el("td", "r", pct(h.pick_rate)), el("td", "r mute", count(h.matches)));
+    tr.addEventListener("click", () => openHero(h.id, h.name, b));
+    return tr;
+  }));
+  if (at) { const again = [...body.querySelectorAll("button")].find(x => x.dataset.id === at); if (again) again.focus(); }
+}
+async function loadHeroes(){
+  const run = ++dl.seq, rank = dl.rank;
+  drawHeroes();
+  let j;
+  try { j = await get("/api/dl/heroes?rank=" + rank); } catch { j = {problem: GONE}; }
+  if (run !== dl.seq) return;
+  if (j.problem || j.error) say(j.problem || j.error, false);
+  dl.heroes = list(j.heroes);
+  dl.at = Date.now();
+  set($("dlUpdated"), j.updated > 0 ? "Updated " + when(j.updated * 1000) : "");
+  drawHeroes();
+}
+function rowsOf(title, items, each, note){
+  const sec = el("div", "sec"), ul = el("ul", "rows");
+  sec.append(el("h3", "lbl", title));
+  if (note) sec.append(el("p", "cap", note));
+  if (!items.length) sec.append(el("p", "mute", "No data."));
+  else { items.forEach(x => { const li = el("li"); each(li, x || {}); ul.append(li); }); sec.append(ul); }
+  return sec;
+}
+function versus(title, items){
+  return rowsOf(title, list(items).slice(0, 8), (li, x) => li.append(pic("dl/hero", x.id, 24, x.name), el("span", "nm", x.name || DASH), el("span", "v num", pct(x.win_rate))), "Same lane.");
+}
+async function copy(text, button){
+  try { await navigator.clipboard.writeText(text); set(button, "Copied"); setTimeout(() => set(button, "Copy number"), 1600); say("Build number " + text + " copied.", true); }
+  catch { say("Build number: " + text, false); }
+}
+function sideHead(name, id){
+  const head = el("div", "dh"), text = el("div"), x = btn("btn ghost sm", "Close");
+  x.setAttribute("aria-label", "Close hero detail");
+  x.addEventListener("click", closeHero);
+  text.append(el("h2", "", name || "Hero"));
+  head.append(pic("dl/hero", id, 60, name), text, x);
+  return [head, text];
+}
+function drawHero(j){
+  const [head, text] = sideHead(j.name || dl.selName, dl.sel), trio = el("div", "trio"), duo = el("div", "duo");
+  [["Win", pct(j.win_rate)], ["Pick", pct(j.pick_rate)], ["Matches", count(j.matches)]].forEach(([k, v]) => { const s = el("div", "stat"); s.append(el("span", "lbl", k), el("b", "num", v)); trio.append(s); });
+  text.append(trio);
+  duo.append(versus("Struggles against", j.weak_against), versus("Strong against", j.strong_against));
+  $("dlSide").replaceChildren(head,
+    rowsOf("Best items", list(j.items).slice(0, 10), (li, x) => li.append(pic("dl/item", x.id, 26, x.name), el("span", "nm", x.name || DASH), el("span", "v num", pct(x.win_rate)), el("span", "num dim", count(x.matches))), "Skews to late-game items."),
+    duo,
+    rowsOf("Popular builds", list(j.builds).slice(0, 8), (li, x) => {
+      li.className = "build";
+      const meta = el("span", "cap"), no = String(x.id === undefined || x.id === null ? "" : x.id), b = btn("btn ghost sm", "Copy number");
+      meta.append(el("span", "no", "#" + (no || DASH)));
+      if (x.author) meta.append(" · " + x.author);
+      if (typeof x.favorites === "number") meta.append(" · " + count(x.favorites) + " favorites");
+      b.setAttribute("aria-label", "Copy build number " + no);
+      b.addEventListener("click", () => copy(no, b));
+      li.append(el("b", "", x.name || "Build"), meta);
+      if (no) li.append(b);
+    }, "Search the number in the in-game build browser."));
+}
+async function loadHero(){
+  const run = ++dl.dseq, side = $("dlSide"), id = dl.sel;
+  const [head] = sideHead(dl.selName, id), wait = el("div", "sec");
+  for (let n = 0; n < 6; n++) { const p = el("p"); p.append(el("span", "sk")); p.firstChild.style.width = 50 + (n * 23) % 40 + "%"; p.style.padding = "7px 0"; wait.append(p); }
+  wait.append(el("span", "vh", "Loading"));
+  side.replaceChildren(head, wait);
+  let j;
+  try { j = await get("/api/dl/hero?id=" + encodeURIComponent(id) + "&rank=" + dl.rank); } catch { j = {problem: GONE}; }
+  if (run !== dl.dseq || dl.sel !== id) return;
+  if (j.problem || j.error) say(j.problem || j.error, false);
+  drawHero(j);
+}
+function mark(){ [...$("dlBody").querySelectorAll("button")].forEach(b => b.closest("tr").classList.toggle("sel", b.dataset.id === String(dl.sel))); }
+function openHero(id, name, from){
+  dl.sel = id; dl.selName = name || ""; dl.from = id;
+  $("dlSide").hidden = false;
+  $("dlGrid").classList.add("open");
+  mark();
+  loadHero();
+  $("dlSide").scrollIntoView({block: "nearest"});
+}
+function closeHero(){
+  if (dl.sel === null) return;
+  const back = [...$("dlBody").querySelectorAll("button")].find(b => b.dataset.id === String(dl.from));
+  dl.sel = null; dl.dseq++;
+  $("dlSide").hidden = true;
+  $("dlSide").replaceChildren();
+  $("dlGrid").classList.remove("open");
+  mark();
+  if (back) back.focus();
+}
+function setRank(rank){
+  dl.rank = rank; dl.heroes = null;
+  store("lanecheck.rank", rank);
+  [...$("ranks").children].forEach(b => b.setAttribute("aria-pressed", String(b.dataset.rank === rank)));
+  loadHeroes();
+  if (dl.sel !== null) loadHero();
+}
+
+/* ---------- Deadlock: profiles ---------- */
+const VIEWS = [["heroes", "Heroes"], ["me", "My profile"], ["find", "Find player"]];
+const me = {key: "", at: 0, seq: 0, btn: null, name: "", id: null};
+const find = {seq: 0, n: 0, players: null, back: "find"};
+
+function mins(v){ return v > 0 ? Math.round(v) + " min" : DASH; }
+function waiting(){ const c = el("div", "center g"); c.append(el("span", "sk"), el("span", "vh", "Loading")); return c; }
+function failed(j, has){ return j.error || (!j.name && !j[has] && (j.problem || "No answer from lane-check.")) || ""; }
+function tableBox(title, heads, rows){
+  const sec = el("section", "box g"), wrap = el("div", "scroll"), t = el("table"), head = el("thead"), hr = el("tr"), body = el("tbody");
+  heads.forEach(([h, cls]) => { const th = el("th", cls); th.scope = "col"; th.append(h); hr.append(th); });
+  body.append(...rows);
+  head.append(hr); t.append(head, body); wrap.append(t);
+  wrap.tabIndex = 0; wrap.setAttribute("role", "group"); wrap.setAttribute("aria-label", title + " table");
+  sec.setAttribute("aria-label", title);
+  sec.append(el("h3", "lbl", title), wrap);
+  return sec;
+}
+/* Row header: icon and a name that opens the hero in the Heroes view. */
+function heroCell(id, name){
+  const th = el("th"), c = el("span", "cell");
+  th.scope = "row";
+  c.append(pic("dl/hero", id, 26, name));
+  if (id === undefined || id === null) c.append(name || DASH);
+  else {
+    const b = btn("lnk", name || "Hero " + id);
+    b.setAttribute("aria-label", (name || "Hero " + id) + ", open hero");
+    b.addEventListener("click", () => { setView("heroes", true); openHero(id, name); });
+    c.append(b);
+  }
+  th.append(c);
+  return th;
+}
+/* One player. `action` is the button at the end of the header: Refresh, or the way back. */
+function profile(j, action){
+  const box = el("div", "view"), head = el("div", "ph g"), id = el("div", "id"), rank = el("div", "rank"), rs = el("div", "stat"), cols = el("div", "cols"), g = games(j.record);
+  const matches = list(j.matches).slice(0, 20), heroes = list(j.heroes).slice(0, 10), mates = list(j.mates).slice(0, 10);
+  id.append(el("h2", "", j.name || "Unknown player"));
+  if (j.id) id.append(el("span", "dim num", "ID " + j.id));
+  if (j.rank_tier !== undefined && j.rank_tier !== null) { rank.append(pic("dl/rank", j.rank_tier, 48, j.rank || "Rank", "bare")); rank.firstChild.setAttribute("aria-hidden", "true"); }
+  rs.append(el("span", "lbl", "Rank"), el("b", "", j.rank || "No ranked matches"));
+  rank.append(rs);
+  head.append(id, rank, bigStat("Last " + (g.n || 20), j.record), action);
+  box.append(head);
+  if (!matches.length) { const none = el("section", "box g"); none.append(el("h3", "lbl", "Recent matches"), el("p", "mute", "No recent matches.")); none.style.paddingBottom = "10px"; box.append(none); }
+  else box.append(tableBox("Recent matches", [["Hero"], ["Result"], ["K/D/A"], ["Souls", "r"], ["When"], ["Length"], [el("span", "vh", "Open")]], matches.map(m => {
+    m = m || {};
+    const known = typeof m.win === "boolean", tr = el("tr", known ? m.win ? "w" : "l" : ""), res = el("td"), end = el("td", "r");
+    if (m.match_id != null) {
+      const b = btn("btn ghost sm", "Match"), go = () => openMatch(m, j.id);
+      b.setAttribute("aria-label", "Match: " + (m.hero || "hero") + (known ? m.win ? ", Win" : ", Loss" : ""));
+      b.addEventListener("click", go);
+      tr.classList.add("go");
+      tr.addEventListener("click", e => { if (!e.target.closest("button")) go(); });
+      end.append(b);
+    }
+    if (known) res.append(el("span", m.win ? "win" : "loss", m.win ? "Win" : "Loss")); else res.append(DASH);
+    if (m.abandoned) res.append(" ", el("span", "tag off", "Left"));
+    tr.append(heroCell(m.hero_id, m.hero), res, el("td", "", [m.kills, m.deaths, m.assists].map(v => typeof v === "number" ? v : DASH).join("/")),
+      el("td", "r", count(m.net_worth)), el("td", "mute", when(m.when * 1000)), el("td", "mute", mins(m.minutes)), end);
+    return tr;
+  })));
+  if (heroes.length) cols.append(tableBox("Most played", [["Hero"], ["Matches", "r"], ["Win rate"], ["KDA", "r"]], heroes.map(h => {
+    h = h || {};
+    const tr = el("tr");
+    tr.append(heroCell(h.id, h.name), el("td", "r", count(h.matches)), rate(h.win_rate), el("td", "r", typeof h.kda === "number" ? h.kda.toFixed(1) : DASH));
+    return tr;
+  })));
+  if (mates.length) cols.append(tableBox("Plays with", [["Player"], ["Matches", "r"], ["Win rate"]], mates.map(p => {
+    p = p || {};
+    const tr = el("tr"), th = el("th"), name = p.name || "Unknown player";
+    th.scope = "row";
+    if (p.id === undefined || p.id === null) th.append(name);
+    else {
+      const b = btn("lnk pn", name);
+      b.title = name;
+      b.setAttribute("aria-label", "Open " + name);
+      b.addEventListener("click", () => openPlayer(p.id, dl.view === "me" ? "me" : ""));
+      th.append(b);
+    }
+    tr.append(th, el("td", "r", count(p.matches)), rate(p.win_rate));
+    return tr;
+  })));
+  if (cols.firstChild) box.append(cols);
+  return box;
+}
+async function loadMe(){
+  const run = ++me.seq, box = $("dlMe"), old = me.btn;
+  me.at = Date.now();
+  if (!me.key) box.replaceChildren(waiting());
+  else if (old) { set(old, "Refreshing…"); old.setAttribute("aria-busy", "true"); }
+  let j;
+  try { j = await get("/api/dl/me"); } catch { j = {problem: GONE}; }
+  if (run !== me.seq) return;
+  const lost = j.found === false, bad = lost ? "" : failed(j, "matches"), key = JSON.stringify(j);
+  if (old) { set(old, "Refresh"); old.removeAttribute("aria-busy"); }
+  if (j.problem && !bad) say(j.problem, false);
+  if (bad && me.key) return say(bad, false);
+  if (!lost && !bad) { me.name = j.name || ""; me.id = j.id; topBar(); }
+  if (key === me.key) return;
+  me.key = bad ? "" : key;
+  const again = btn("btn ghost sm", "Refresh"), focus = old && document.activeElement === old;
+  again.addEventListener("click", loadMe);
+  me.btn = again;
+  if (lost || bad) { const c = el("div", "center g"); c.append(el("p", "", lost ? j.reason || "No Deadlock profile found." : bad), again); box.replaceChildren(c); }
+  else box.replaceChildren(profile(j, again));
+  if (focus) again.focus();
+}
+function drawFound(at){
+  const box = $("dlFound"), ps = find.players;
+  if (!ps) return box.replaceChildren();
+  if (!ps.length) return box.replaceChildren(el("p", "mute", "No players found."));
+  const sec = el("section", "box g"), ul = el("ul", "found");
+  ps.forEach(p => {
+    p = p || {};
+    const li = el("li"), b = btn("", "");
+    b.dataset.id = p.id;
+    b.append(el("b", "", p.name || "Unknown player"), el("span", "dim num", "ID " + p.id));
+    b.addEventListener("click", () => openPlayer(p.id, "find"));
+    li.append(b); ul.append(li);
+  });
+  sec.setAttribute("aria-label", "Search results");
+  sec.append(el("h3", "lbl", ps.length + (ps.length === 1 ? " player" : " players")), ul);
+  box.replaceChildren(sec);
+  const again = at === undefined ? null : [...ul.querySelectorAll("button")].find(b => b.dataset.id === String(at));
+  if (again) again.focus();
+}
+/* Shows one player in the Find player view. `back` names where its back button leads; empty keeps the last one. */
+async function openPlayer(id, back){
+  const run = ++find.seq, box = $("dlFound");
+  if (back) find.back = back;
+  dl.match = false;
+  setView("find");
+  box.replaceChildren(waiting());
+  let j;
+  try { j = await get("/api/dl/player?id=" + encodeURIComponent(id)); } catch { j = {error: GONE}; }
+  if (run !== find.seq) return;
+  const bad = failed(j, "matches");
+  const toMatch = find.back === "match" && nav.length;
+  if (bad) { say(bad, false); return toMatch ? back() : drawFound(id); }
+  if (j.problem) say(j.problem, false);
+  const toMe = find.back === "me", b = btn("btn ghost sm", toMatch ? "Back to match" : toMe ? "Back to my profile" : find.players ? "Back to results" : "Close");
+  b.addEventListener("click", () => { if (toMatch) return back(); find.seq++; drawFound(toMe ? undefined : id); if (toMe) setView("me"); else if (!box.contains(document.activeElement)) $("dlQ").focus(); });
+  box.replaceChildren(profile(j, b));
+  b.focus();
+}
+/* ---------- Deadlock: one match ---------- */
+/* Opening a match, or a player from a match, keeps the screen being left; Back puts it back as it was. */
+const nav = [], SIDES = ["Amber Hand", "Sapphire Flame"], MATCH = [["Hero"], ["Player"], ["K/D/A"], ["Souls", "r"]];
+function keep(){ nav.push({v: dl.view, m: dl.match, f: [...$("dlFound").childNodes], x: [...$("dlMatch").childNodes], b: find.back, y: scrollY, a: document.activeElement}); }
+function back(){
+  const s = nav.pop();
+  if (!s) return;
+  find.seq++; dl.mseq++;
+  $("dlFound").replaceChildren(...s.f);
+  $("dlMatch").replaceChildren(...s.x);
+  find.back = s.b; dl.match = s.m;
+  setView(s.v);
+  scrollTo(0, s.y);
+  if (s.a && s.a.isConnected) s.a.focus({preventScroll: true});
+}
+function fact(k, v){ const s = el("div", "stat"); s.append(el("span", "lbl", k), el("b", "num", v)); return s; }
+function drawMatch(j, m, you, b){
+  const teams = list(j.teams).map(t => t || {}), head = el("div", "ph g"), id = el("div", "id"), grid = el("div", "teams"), focus = document.activeElement === b;
+  const won = t => typeof t.won === "boolean" ? t.won : typeof j.win_team === "number" ? t.team === j.win_team : null;
+  const side = teams.find(t => list(t.players).some(p => p && same(p.id, you)));
+  let win = side ? won(side) : null;
+  if (win === null && typeof m.win === "boolean") win = m.win;
+  id.append(el("h2", win === null ? "" : win ? "win" : "loss", win === null ? "Match" : win ? "Win" : "Loss"), el("span", "dim num", "Match " + (j.match_id || m.match_id)));
+  head.append(id, fact("Length", mins(j.minutes)), fact("When", when(j.when * 1000)));
+  if (j.mode) head.append(fact("Mode", j.mode));
+  head.append(b);
+  teams.forEach(t => {
+    const sec = tableBox(SIDES[t.team] || "Team", MATCH, list(t.players).map(p => {
+      p = p || {};
+      const own = same(p.id, me.id), at = own || same(p.id, you), tr = el("tr", at ? "you" : ""), th = el("th"), c = el("span", "cell"), td = el("td"), pc = el("span", "cell"), name = p.name || (p.id == null ? "Bot" : "Unknown player");
+      th.scope = "row";
+      c.append(pic("dl/hero", p.hero_id, 26, p.hero), p.hero || DASH);
+      th.append(c);
+      if (p.id == null) pc.append(el("span", "pn", name));
+      else {
+        const pb = btn("lnk pn", name);
+        pb.title = name;
+        pb.setAttribute("aria-label", "Open " + name);
+        pb.addEventListener("click", () => { keep(); openPlayer(p.id, "match"); });
+        pc.append(pb);
+      }
+      if (at) pc.append(el("span", "tag fill", own ? "You" : "This player"));
+      td.append(pc);
+      tr.append(th, td, el("td", "", [p.kills, p.deaths, p.assists].map(v => typeof v === "number" ? v : DASH).join("/")), el("td", "r", count(p.net_worth)));
+      return tr;
+    }));
+    if (won(t)) sec.firstChild.append(" ", el("span", "tag fill", "Won"));
+    grid.append(sec);
+  });
+  $("dlMatch").replaceChildren(head, grid);
+  if (focus) b.focus();
+}
+async function openMatch(m, you){
+  const run = ++dl.mseq, b = btn("btn ghost sm", "Back"), head = el("div", "ph g"), id = el("div", "id"), grid = el("div", "teams");
+  keep();
+  b.addEventListener("click", back);
+  id.append(el("span", "sk"), el("span", "vh", "Loading"));
+  head.append(id, b);
+  SIDES.forEach(n => grid.append(tableBox(n, MATCH, skeleton(6))));
+  dl.match = true;
+  setView(dl.view);
+  $("dlMatch").replaceChildren(head, grid);
+  scrollTo(0, 0);
+  b.focus();
+  let j;
+  try { j = await get("/api/dl/match?id=" + encodeURIComponent(m.match_id)); } catch { j = {error: GONE}; }
+  if (run !== dl.mseq) return;
+  const bad = failed(j, "teams");
+  if (bad) { say(bad, false); return back(); }
+  if (j.problem) say(j.problem, false);
+  drawMatch(j, m, you, b);
+}
+async function search(){
+  const q = $("dlQ").value.trim(), go = $("dlGo");
+  if (!q) return;
+  if (/^\d{5,}$/.test(q)) { find.n++; find.players = null; set(go, "Search"); go.removeAttribute("aria-busy"); return openPlayer(q, "find"); }
+  const n = ++find.n, run = ++find.seq;
+  nav.length = 0;
+  set(go, "Searching…");
+  go.setAttribute("aria-busy", "true");
+  let j;
+  try { j = await get("/api/dl/search?q=" + encodeURIComponent(q)); } catch { j = {error: GONE}; }
+  if (n !== find.n) return;
+  set(go, "Search");
+  go.removeAttribute("aria-busy");
+  if (run !== find.seq) return;
+  const bad = failed(j, "players");
+  if (bad) return say(bad, false);
+  hush();
+  find.players = list(j.players);
+  drawFound();
+}
+function setView(v, user){
+  if (user && nav.length) { nav.length = 1; back(); }
+  dl.view = VIEWS.some(x => x[0] === v) ? v : "heroes";
+  store("lanecheck.dlview", dl.view);
+  [...$("dlViews").children].forEach(b => b.setAttribute("aria-pressed", String(b.dataset.v === dl.view)));
+  $("dlGrid").hidden = $("ranks").hidden = $("dlUpdated").hidden = dl.view !== "heroes";
+  $("dlMatch").hidden = !dl.match;
+  $("dlMe").hidden = dl.match || dl.view !== "me";
+  $("dlFind").hidden = dl.match || dl.view !== "find";
+  if (tab !== "deadlock") return;
+  if (dl.view === "heroes" && (!dl.heroes || Date.now() - dl.at > 600000)) loadHeroes();
+  if (dl.view === "me" && Date.now() - me.at > 600000) loadMe();
+  if (dl.view === "find" && user) $("dlQ").focus();
+}
+function buildDeadlock(){
+  VIEWS.forEach(([v, label]) => { const b = btn("", label); b.dataset.v = v; b.addEventListener("click", () => setView(v, true)); $("dlViews").append(b); });
+  RANKS.forEach(([rank, label]) => { const b = btn("", label); b.dataset.rank = rank; b.setAttribute("aria-pressed", String(rank === dl.rank)); b.addEventListener("click", () => { if (dl.rank !== rank) setRank(rank); }); $("ranks").append(b); });
+  COLS.forEach(([k, label, dir], n) => {
+    const th = el("th", n > 1 ? "r" : ""), b = btn("", label);
+    th.scope = "col"; th.dataset.k = k;
+    b.addEventListener("click", () => { if (dl.sort === k) dl.dir = -dl.dir; else { dl.sort = k; dl.dir = dir; } drawHeroes(); });
+    th.append(b);
+    $("dlHead").append(th);
+  });
+}
+
+/* ---------- tabs, start ---------- */
+function show(which, hand){
+  tab = which === "deadlock" ? "deadlock" : "league";
+  if (hand) { picked = Date.now(); store("lanecheck.tab", tab); }
+  $("league").hidden = tab !== "league";
+  $("deadlock").hidden = tab !== "deadlock";
+  $("tabLeague").setAttribute("aria-pressed", String(tab === "league"));
+  $("tabDeadlock").setAttribute("aria-pressed", String(tab === "deadlock"));
+  if (tab === "deadlock") { setView(dl.view); if (!me.at) loadMe(); }
+  if (tab === "league") tick();
+  topBar();
+}
+const savedRank = store("lanecheck.rank");
+if (RANKS.some(r => r[0] === savedRank)) dl.rank = savedRank;
+buildDeadlock();
+setView(store("lanecheck.dlview"));
+$("dlForm").addEventListener("submit", e => { e.preventDefault(); search(); });
+$("tabLeague").addEventListener("click", () => show("league", true));
+$("tabDeadlock").addEventListener("click", () => show("deadlock", true));
+$("msgX").addEventListener("click", hush);
+$("lookupForm").addEventListener("submit", e => { e.preventDefault(); lookup(); });
+document.addEventListener("keydown", e => { if (e.key === "Escape" && tab === "deadlock") { if (dl.match) back(); else if (dl.view === "heroes" && dl.sel !== null) closeHero(); } });
+$("quit").addEventListener("click", async () => {
+  try { await fetch("/api/quit", {method:"POST", headers:HEADERS, body:"{}"}); } catch {}
+  last = null;
+  topBar();
+  stopped = true;
+  hush();
+  $("league").hidden = $("deadlock").hidden = true;
+  $("dotDeadlock").className = "dot";
+  set($("status"), "Stopped");
+  set($("who"), "");
+  $("halt").hidden = false;
+  $("halt").replaceChildren(el("p", "", "lane-check has stopped. You can close this window."));
+  window.close();
+});
+show(store("lanecheck.tab"));
+tick();
+setInterval(tick, 2000);
+document.addEventListener("visibilitychange", tick);
+</script>
+</body>
+</html>

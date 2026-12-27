@@ -1,0 +1,244 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>buy-check</title>
+<link rel="stylesheet" href="/style.css">
+<script src="/app.js" defer></script>
+</head>
+<body>
+<header class="top">
+  <div class="brand">
+    <span class="mark" aria-hidden="true">✓</span>
+    <span class="name">buy-check</span>
+    <span id="edition" class="pill">…</span>
+  </div>
+  <nav class="tabs" role="tablist" aria-label="Sections">
+    <button role="tab" id="tab-check" aria-controls="panel-check" aria-selected="true">Check</button>
+    <button role="tab" id="tab-ebay" aria-controls="panel-ebay" aria-selected="false">eBay</button>
+    <button role="tab" id="tab-gear" aria-controls="panel-gear" aria-selected="false">My gear</button>
+    <button role="tab" id="tab-history" aria-controls="panel-history" aria-selected="false">History</button>
+  </nav>
+</header>
+
+<main>
+  <div id="pair-requests"></div>
+  <!-- CHECK -->
+  <section id="panel-check" role="tabpanel" aria-labelledby="tab-check">
+    <div class="split">
+      <form id="item-form" class="card form" autocomplete="off">
+        <div class="linkrow">
+          <label for="f-url">Product link</label>
+          <div class="row">
+            <input id="f-url" name="url" type="url" placeholder="Paste a link, or the listing's text">
+            <button type="button" id="fetch-ebay" class="secondary" hidden>Fill from eBay</button>
+          </div>
+          <button type="button" id="open-paste" class="link" aria-expanded="false" aria-controls="paste-box">Paste a listing's text</button>
+          <div id="paste-box" hidden>
+            <label for="paste-text">Listing text</label>
+            <textarea id="paste-text" rows="7" placeholder="Copy the title, price and description from Facebook, OfferUp, Craigslist or any store, and paste it here"></textarea>
+            <div class="actions tight">
+              <button type="button" id="read-paste" class="primary">Fill in the form</button>
+              <button type="button" id="close-paste" class="secondary">Cancel</button>
+            </div>
+          </div>
+          <button type="button" id="load-page" class="link" hidden>Load the product you just checked in your browser</button>
+          <p id="link-note" class="hint" aria-live="polite"></p>
+          <ul id="read-notes" class="hint" hidden></ul>
+        </div>
+
+        <fieldset>
+          <legend>The listing</legend>
+          <div class="grid">
+            <label class="wide">Title <input name="title" required placeholder="What is it?"></label>
+            <label>Price ($) <input name="price" type="number" step="0.01" min="0" inputmode="decimal"></label>
+            <label>Shipping ($) <input name="shipping" type="number" step="0.01" min="0" inputmode="decimal" placeholder="0 = free"></label>
+            <label>Seller <input name="seller"></label>
+            <label>Ships from <input name="ships_from" placeholder="e.g. Amazon"></label>
+            <label>Condition
+              <select name="condition">
+                <option value="">Not stated</option><option>new</option><option>open-box</option>
+                <option>renewed</option><option>used</option><option>for-parts</option>
+              </select>
+            </label>
+            <label>Returns
+              <select name="returns_accepted" data-type="bool">
+                <option value="">Not stated</option><option value="true">Accepted</option><option value="false">No returns</option>
+              </select>
+            </label>
+            <label>Model <input name="model" placeholder="Model / part number"></label>
+            <label class="check"><input name="auction" type="checkbox" data-type="flag"> Auction</label>
+            <label class="wide">Notes <textarea name="notes" rows="2" placeholder="Anything else from the listing"></textarea></label>
+            <input name="asin" type="hidden">
+          </div>
+        </fieldset>
+
+        <fieldset>
+          <legend>What it is</legend>
+          <div class="grid">
+            <label>Category <select name="category" id="f-category"><option value="">Not stated</option></select></label>
+            <label>Connects by <select name="connection" id="f-connection"><option value="">Not stated</option></select></label>
+            <label>Power
+              <select name="power">
+                <option value="">Not stated</option><option value="included">Adapter included</option>
+                <option value="not-included">Adapter not included</option><option value="bus">Powered by the cable</option>
+              </select>
+            </label>
+            <label>Drive bays <input name="bays" type="number" min="0" step="1" data-type="int"></label>
+            <label>Bay size
+              <select name="bay_size">
+                <option value="">Not stated</option><option value="3.5">3.5"</option><option value="2.5">2.5"</option><option value="2.5/3.5">2.5" or 3.5"</option>
+              </select>
+            </label>
+            <label>Bay interface
+              <select name="bay_interface">
+                <option value="">Not stated</option><option value="sata">SATA</option><option value="nvme">NVMe</option><option value="sas">SAS</option>
+              </select>
+            </label>
+          </div>
+        </fieldset>
+
+        <fieldset>
+          <legend>In the box</legend>
+          <div class="grid two">
+            <label>Included, one per line <textarea name="includes" rows="3" data-type="lines" placeholder="USB-C to USB-C cable&#10;power adapter"></textarea></label>
+            <label>Not included, one per line <textarea name="not_included" rows="3" data-type="lines" placeholder="2.5in brackets"></textarea></label>
+          </div>
+        </fieldset>
+
+        <fieldset>
+          <legend>Revisions <span class="hint inline">only if it's sold in more than one version</span></legend>
+          <div id="revisions"></div>
+          <button type="button" id="add-revision" class="link">+ Add a revision</button>
+          <label class="narrow">This listing is <input name="revision" placeholder="e.g. D4-100200A"></label>
+        </fieldset>
+
+        <fieldset>
+          <legend>Timing</legend>
+          <div class="grid">
+            <label>Arrives <input name="delivery_date" type="date"></label>
+            <label>Needed by <input name="needed_by" type="date"></label>
+          </div>
+        </fieldset>
+
+        <fieldset class="business-only" hidden>
+          <legend>Business</legend>
+          <div class="grid">
+            <label>Expense account <input name="expense_account"></label>
+            <label>Business invoice
+              <select name="invoice" data-type="bool">
+                <option value="">Not stated</option><option value="true">Provided</option><option value="false">Not provided</option>
+              </select>
+            </label>
+          </div>
+        </fieldset>
+
+        <div class="actions">
+          <button type="button" id="save-report" class="primary">Save report</button>
+          <button type="button" id="clear-form" class="secondary">Clear</button>
+          <span id="save-note" class="hint" aria-live="polite"></span>
+        </div>
+      </form>
+
+      <aside id="result" class="card result" aria-live="polite">
+        <p class="empty">Fill in what the listing says. The check updates as you type.</p>
+      </aside>
+    </div>
+  </section>
+
+  <!-- EBAY -->
+  <section id="panel-ebay" role="tabpanel" aria-labelledby="tab-ebay" hidden>
+    <div id="ebay-keys" class="card notice" hidden></div>
+    <form id="ebay-form" class="card form ebay-search">
+      <div class="grid">
+        <label class="wide">Search eBay <input name="query" required maxlength="100" placeholder="e.g. 4 bay drive enclosure usb-c"></label>
+        <label>Condition
+          <select name="condition"><option value="">Any</option><option value="new">New</option><option value="used">Used</option></select>
+        </label>
+        <label>Max price ($) <input name="max_price" type="number" min="1" step="1"></label>
+        <label>Pickup near ZIP <input name="zip" inputmode="numeric" pattern="[0-9]{5}" maxlength="5" placeholder="optional"></label>
+        <label>Within (miles) <input name="radius" type="number" min="1" max="500" value="25"></label>
+      </div>
+      <div class="actions"><button class="primary" type="submit">Search</button><span id="ebay-note" class="hint" aria-live="polite"></span></div>
+    </form>
+    <ol id="ebay-results" class="results"></ol>
+  </section>
+
+  <!-- GEAR -->
+  <section id="panel-gear" role="tabpanel" aria-labelledby="tab-gear" hidden>
+    <div id="setup-error" class="card notice" hidden></div>
+    <div class="cards">
+      <div class="card">
+        <h2>Computer</h2>
+        <div id="computer"></div>
+        <div class="actions">
+          <button type="button" id="detect" class="secondary">Detect from this PC</button>
+          <button type="button" id="detect-apply" class="primary" hidden>Save these ports</button>
+        </div>
+        <div id="detect-result" class="hint" aria-live="polite"></div>
+      </div>
+      <div class="card">
+        <h2>Inside the PC</h2>
+        <div id="inside"></div>
+      </div>
+      <div class="card">
+        <h2>Accessories on hand</h2>
+        <ul id="owned" class="plain"></ul>
+      </div>
+    </div>
+    <div class="card">
+      <h2>Drives</h2>
+      <div class="tablewrap"><table id="drives"><thead><tr><th>Drive</th><th>Size</th><th>Form</th><th>Interface</th><th>Where</th></tr></thead><tbody></tbody></table></div>
+    </div>
+    <div class="card">
+      <h2>buy-check on this PC</h2>
+      <label class="check"><input type="checkbox" id="autostart"> Start with Windows (runs in the background, no window)</label>
+      <p id="autostart-note" class="hint" aria-live="polite"></p>
+      <div class="actions"><button type="button" id="quit" class="secondary">Stop buy-check</button></div>
+    </div>
+    <div class="card">
+      <h2>Browser extensions allowed</h2>
+      <ul id="paired" class="plain"></ul>
+      <p class="hint">Each one's id is on <code>opera://extensions</code> (Developer mode on). Remove any you don't recognise.</p>
+    </div>
+    <div class="card">
+      <h2>Other gear</h2>
+      <ul id="other-gear" class="plain"></ul>
+      <p class="hint">Gear lives in <code id="setup-path"></code>. <button type="button" id="open-folder" class="link">Open the folder</button> to edit it.</p>
+    </div>
+  </section>
+
+  <!-- HISTORY -->
+  <section id="panel-history" role="tabpanel" aria-labelledby="tab-history" hidden>
+    <form id="record-form" class="card form">
+      <h2>Record a purchase</h2>
+      <div class="grid">
+        <label>What happened
+          <select name="event"><option value="bought">Bought</option><option value="returned">Returned</option><option value="used">Fitted elsewhere (no longer spare)</option></select>
+        </label>
+        <label class="wide">Item <input name="title" required placeholder="e.g. drive brackets"></label>
+        <label>Counts as <select name="kind" id="r-kind"><option value="">Not an accessory</option></select></label>
+        <label>Quantity <input name="qty" type="number" min="1" step="1" value="1"></label>
+        <label>Price paid ($) <input name="price" type="number" min="0" step="0.01"></label>
+        <label>Model <input name="model" placeholder="so later checks know you own it"></label>
+        <label>Amazon ASIN <input name="asin" placeholder="optional"></label>
+        <label class="wide">Note <input name="note"></label>
+      </div>
+      <div class="actions"><button class="primary" type="submit">Record</button><span id="record-note" class="hint" aria-live="polite"></span></div>
+    </form>
+    <div class="cards">
+      <div class="card">
+        <h2>Ledger</h2>
+        <div class="tablewrap"><table id="ledger"><thead><tr><th>Date</th><th>What</th><th>Item</th><th>Qty</th><th>Price</th></tr></thead><tbody></tbody></table></div>
+      </div>
+      <div class="card">
+        <h2>Saved reports</h2>
+        <ul id="reports" class="plain"></ul>
+      </div>
+    </div>
+    <article id="report-view" class="card report" hidden></article>
+  </section>
+</main>
+</body>
+</html>

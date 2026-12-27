@@ -1,0 +1,12 @@
+[package]
+name = "buy-personal"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+buy_check_core = { path = "../core" }
+
+buy_check_ebay = { path = "../ebay" }
+buy_check_detect = { path = "../detect" }
+buy_check_ui = { path = "../ui" }

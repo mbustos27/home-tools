@@ -1,0 +1,14 @@
+﻿[workspace]
+resolver = "2"
+members = ["crates/hs-meds", "crates/hs-appts", "crates/hs-coverage", "crates/hs-cli"]
+
+[workspace.package]
+edition = "2024"
+version = "0.1.0"
+license = "MIT"
+rust-version = "1.88"
+
+[profile.release]
+lto = true
+codegen-units = 1
+strip = true

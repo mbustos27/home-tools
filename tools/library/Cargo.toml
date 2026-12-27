@@ -1,0 +1,25 @@
+[workspace]
+resolver = "2"
+members = ["crates/core", "crates/sys", "crates/cli", "crates/ui", "crates/zim", "crates/app"]
+
+[workspace.package]
+edition = "2024"
+version = "0.1.0"
+license = "MIT"
+rust-version = "1.88"
+
+[workspace.dependencies]
+csv = "1"
+md-5 = "0.10"
+sha2 = "0.10"
+ureq = { version = "3", default-features = false, features = ["native-tls"] }
+thiserror = "2"
+library_core = { path = "crates/core" }
+library_sys = { path = "crates/sys" }
+library_ui = { path = "crates/ui" }
+serde_json = "1"
+
+[profile.release]
+lto = true
+codegen-units = 1
+strip = true

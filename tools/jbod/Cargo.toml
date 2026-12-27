@@ -1,0 +1,23 @@
+[workspace]
+resolver = "2"
+members = ["crates/core", "crates/sys", "crates/cli", "crates/ui", "crates/probe"]
+
+[workspace.package]
+edition = "2024"
+version = "0.1.0"
+license = "MIT"
+rust-version = "1.88"
+
+[workspace.dependencies]
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+thiserror = "2"
+jbod_core = { path = "crates/core" }
+jbod_sys = { path = "crates/sys" }
+jbod_ui = { path = "crates/ui" }
+
+[profile.release]
+lto = true
+codegen-units = 1
+strip = true
+# panic stays at its default: the dashboard catches a panic per request, and Drop must clean up scratch folders

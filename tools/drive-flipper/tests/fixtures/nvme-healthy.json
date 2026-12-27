@@ -1,0 +1,34 @@
+{
+  "json_format_version": [1, 0],
+  "smartctl": { "version": [7, 5], "argv": ["smartctl", "-j", "-x", "/dev/sdb"], "exit_status": 0 },
+  "device": { "name": "/dev/sdb", "info_name": "/dev/sdb", "type": "nvme", "protocol": "NVMe" },
+  "model_name": "WD Blue SN570 1TB",
+  "serial_number": "22100TEST9876",
+  "firmware_version": "234110WD",
+  "nvme_total_capacity": 1000204886016,
+  "user_capacity": { "blocks": 1953525168, "bytes": 1000204886016 },
+  "logical_block_size": 512,
+  "smart_status": { "passed": true, "nvme": { "value": 0 } },
+  "nvme_smart_health_information_log": {
+    "critical_warning": 0,
+    "temperature": 38,
+    "available_spare": 100,
+    "available_spare_threshold": 10,
+    "percentage_used": 2,
+    "data_units_read": 51234567,
+    "data_units_written": 30000000,
+    "power_cycles": 410,
+    "power_on_hours": 1880,
+    "unsafe_shutdowns": 31,
+    "media_errors": 0,
+    "num_err_log_entries": 0
+  },
+  "temperature": { "current": 38 },
+  "power_on_time": { "hours": 1880 },
+  "nvme_self_test_log": {
+    "current_self_test_operation": { "value": 0, "string": "No self-test in progress" },
+    "table": [
+      { "self_test_code": { "value": 2, "string": "Extended" }, "self_test_result": { "value": 0, "string": "Completed without error" }, "power_on_hours": 1870 }
+    ]
+  }
+}

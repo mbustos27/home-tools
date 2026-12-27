@@ -1,0 +1,134 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>JBOD suite</title>
+<link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="/style.css">
+</head>
+<body>
+<a class="skip" href="#attention">Skip to what needs attention</a>
+<a class="skip" href="#drives">Skip to the drives</a>
+
+<svg width="0" height="0" aria-hidden="true" focusable="false" class="sprite">
+  <symbol id="i-ok" viewBox="0 0 16 16"><circle cx="8" cy="8" r="6.2"/><path d="M5 8.2l2 2L11 6"/></symbol>
+  <symbol id="i-watch" viewBox="0 0 16 16"><path d="M1.5 8S4 3.5 8 3.5 14.5 8 14.5 8 12 12.5 8 12.5 1.5 8 1.5 8z"/><circle cx="8" cy="8" r="1.8"/></symbol>
+  <symbol id="i-stale" viewBox="0 0 16 16"><circle cx="8" cy="8" r="6.2"/><path d="M8 4.5V8l2.4 1.6"/></symbol>
+  <symbol id="i-warn" viewBox="0 0 16 16"><path d="M8 2.2l6.3 11H1.7z"/><path d="M8 6.5v3.2M8 11.6v.1"/></symbol>
+  <symbol id="i-failing" viewBox="0 0 16 16"><path d="M5.2 1.8h5.6l3.4 3.4v5.6l-3.4 3.4H5.2L1.8 10.8V5.2z"/><path d="M5.6 5.6l4.8 4.8M10.4 5.6l-4.8 4.8"/></symbol>
+  <symbol id="i-alert" viewBox="0 0 16 16"><path d="M8 1.6l6.4 6.4L8 14.4 1.6 8z"/><path d="M8 5v3.8M8 11v.1"/></symbol>
+  <symbol id="i-offline" viewBox="0 0 16 16"><path d="M8 2v5.5"/><path d="M4.6 4.4a5.2 5.2 0 1 0 6.8 0"/></symbol>
+  <symbol id="i-unknown" viewBox="0 0 16 16"><circle cx="8" cy="8" r="6.2" stroke-dasharray="2.2 1.6"/><path d="M6.2 6.4a1.9 1.9 0 1 1 2.6 1.8c-.6.3-.8.7-.8 1.3M8 11.6v.1"/></symbol>
+</svg>
+
+<header class="top" id="top">
+  <div class="top-row">
+    <h1>JBOD suite</h1>
+    <p class="stamp" id="stamp">Reading the drives&hellip;</p>
+    <div class="controls">
+      <button type="button" id="refresh" aria-disabled="false">Refresh</button>
+      <span class="seg" role="group" aria-label="Density">
+        <button type="button" data-density="compact" aria-pressed="false">Compact</button>
+        <button type="button" data-density="comfortable" aria-pressed="true">Comfortable</button>
+        <button type="button" data-density="couch" aria-pressed="false">Couch</button>
+      </span>
+      <span class="seg" role="group" aria-label="Theme">
+        <button type="button" data-theme-set="system" aria-pressed="true">System</button>
+        <button type="button" data-theme-set="light" aria-pressed="false">Light</button>
+        <button type="button" data-theme-set="dark" aria-pressed="false">Dark</button>
+      </span>
+    </div>
+  </div>
+  <p class="fleet" id="fleet" role="status"></p>
+  <div class="tabs views" id="view-tabs" role="tablist" aria-label="View">
+    <button type="button" role="tab" id="view-tab-overview" aria-selected="true" tabindex="0" aria-controls="view-overview">Overview</button>
+    <button type="button" role="tab" id="view-tab-crew" aria-selected="false" tabindex="-1" aria-controls="view-crew">Crew</button>
+  </div>
+</header>
+
+<main id="main">
+  <div id="banner" class="banner" role="status" hidden></div>
+
+  <div id="view-overview" role="tabpanel" aria-labelledby="view-tab-overview">
+  <section id="attention" aria-labelledby="h-attention" tabindex="-1">
+    <h2 id="h-attention">Needs a look</h2>
+    <p class="hint" id="attention-hint"></p>
+    <ul class="items" id="items"></ul>
+  </section>
+
+  <section id="drives" aria-labelledby="h-drives" tabindex="-1">
+    <h2 id="h-drives">Drives</h2>
+    <ul class="grid" id="grid"></ul>
+  </section>
+
+  <section id="away-section" aria-labelledby="h-away" hidden>
+    <h2 id="h-away">Not connected</h2>
+    <ul class="away" id="away"></ul>
+  </section>
+
+  <section id="held-section" aria-labelledby="h-held" hidden>
+    <h2 id="h-held">Acknowledged and standing</h2>
+    <p class="hint">Acknowledged findings stay in the verdict; an acknowledgement only stops reminders. Standing conditions are listed and never change the verdict.</p>
+    <ul class="items" id="held"></ul>
+  </section>
+
+  <section id="drops-section" aria-labelledby="h-drops">
+    <h2 id="h-drops">Drop history</h2>
+    <div id="drops"></div>
+  </section>
+
+  <div class="two">
+    <section aria-labelledby="h-protection">
+      <h2 id="h-protection">Protection (Copy Guardian)</h2>
+      <div id="protection"></div>
+    </section>
+    <section aria-labelledby="h-events">
+      <h2 id="h-events">Windows storage events</h2>
+      <div id="events"></div>
+    </section>
+  </div>
+
+  <section aria-labelledby="h-steps">
+    <h2 id="h-steps">Commands</h2>
+    <p class="hint">Commands to copy into a terminal. This window never runs anything.</p>
+    <ul class="steps" id="steps"></ul>
+  </section>
+
+  <section aria-labelledby="h-sources">
+    <h2 id="h-sources">What was read</h2>
+    <div id="sources"></div>
+    <p><button type="button" id="run-doctor">Run the suite's own checks</button></p>
+    <div id="doctor" aria-live="polite"></div>
+  </section>
+  </div>
+
+  <div id="view-crew" role="tabpanel" aria-labelledby="view-tab-crew" hidden>
+    <section aria-labelledby="h-crew">
+      <h2 id="h-crew">The crew</h2>
+      <p class="hint" id="crew-hint"></p>
+      <ul class="grid crew" id="crew"></ul>
+    </section>
+    <section id="crew-away-section" aria-labelledby="h-crew-away" hidden>
+      <h2 id="h-crew-away">Not in the room</h2>
+      <ul class="grid crew" id="crew-away"></ul>
+    </section>
+  </div>
+</main>
+
+<dialog id="detail" aria-labelledby="detail-title">
+  <div class="dlg-head">
+    <h2 id="detail-title"></h2>
+    <button type="button" id="detail-close">Close</button>
+  </div>
+  <div class="tabs" role="tablist" aria-label="Detail">
+    <button type="button" role="tab" id="tab-why" aria-selected="true" tabindex="0" aria-controls="detail-body">Why this verdict</button>
+    <button type="button" role="tab" id="tab-history" aria-selected="false" tabindex="-1" aria-controls="detail-body">History</button>
+  </div>
+  <div id="detail-body" role="tabpanel" tabindex="0"></div>
+</dialog>
+
+<p class="toast" id="toast" role="status" hidden></p>
+<script src="/app.js"></script>
+</body>
+</html>

@@ -1,0 +1,3 @@
+* text=auto eol=lf
+# The copies stay byte for byte: some tests read files whose line ends matter.
+tools/** -text

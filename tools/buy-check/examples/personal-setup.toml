@@ -1,0 +1,29 @@
+# buy-personal setup: the gear you own, so checks know what a purchase must work with.
+# Unknown is fine: leave a field out and the report asks instead of guessing.
+
+[[gear]]
+name = "Desktop PC"
+kind = "computer"
+# Port ids: usb-c-10gbps, usb-c-5gbps, usb-a-5gbps, usb-a-10gbps, usb-a-480mbps,
+# thunderbolt-4, hdmi, displayport, ethernet
+ports = ["usb-a-5gbps", "usb-c-10gbps", "hdmi"]
+
+[[gear]]
+name = "Example external SSD"
+kind = "drive"
+form_factor = "2.5"   # 2.5, 3.5 or m.2
+interface = "sata"    # sata or nvme
+qty = 1
+
+[[gear]]
+name = "Boot drive"
+kind = "drive"
+form_factor = "m.2"
+interface = "nvme"
+internal = true       # stays in the PC; not counted for enclosures
+
+# Accessories you already have count against what a check recommends:
+# [[gear]]
+# name = "Drive brackets"
+# kind = "bracket-2.5-to-3.5"
+# qty = 4

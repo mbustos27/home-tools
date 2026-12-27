@@ -1,0 +1,11 @@
+[package]
+name = "buy_check_core"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "Offline compatibility and accessory checks for things you are about to buy. No network code."
+
+[dependencies]
+serde.workspace = true
+serde_json.workspace = true
+toml.workspace = true

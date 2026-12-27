@@ -1,0 +1,76 @@
+# How each site's search link is built. A [[site]] with the same id in config.toml replaces the one here.
+# words, min, max: the site's own parameter names. cents: prices are sent in cents.
+# range: one parameter that takes "min-max". newest, cheapest, always: extra parameters, as key=value&key=value.
+
+[[site]]
+id = "depop"
+name = "Depop"
+url = "https://www.depop.com/search/"
+words = "q"
+min = "priceMin"
+max = "priceMax"
+newest = "sort=newlyListed"
+cheapest = "sort=priceAscending"
+
+[[site]]
+id = "grailed"
+name = "Grailed"
+url = "https://www.grailed.com/shop"
+words = "query"
+
+[[site]]
+id = "poshmark"
+name = "Poshmark"
+url = "https://poshmark.com/search"
+words = "query"
+range = "price[]"
+newest = "sort_by=added_desc"
+cheapest = "sort_by=price_asc"
+always = "availability=available"
+
+[[site]]
+id = "mercari"
+name = "Mercari"
+url = "https://www.mercari.com/search/"
+words = "keyword"
+min = "minPrice"
+max = "maxPrice"
+cents = true
+newest = "sortBy=2"
+cheapest = "sortBy=3"
+always = "itemStatuses=1"
+
+[[site]]
+id = "vinted"
+name = "Vinted"
+url = "https://www.vinted.com/catalog"
+words = "search_text"
+min = "price_from"
+max = "price_to"
+newest = "order=newest_first"
+cheapest = "order=price_low_to_high"
+off = true
+
+[[site]]
+id = "ebay"
+name = "eBay"
+url = "https://www.ebay.com/sch/i.html"
+words = "_nkw"
+min = "_udlo"
+max = "_udhi"
+newest = "_sop=10"
+cheapest = "_sop=15"
+always = "LH_ItemCondition=3000|2990|3010"
+note = "Pre-owned only."
+
+[[site]]
+id = "facebook"
+name = "Facebook Marketplace"
+url = "https://www.facebook.com/marketplace/search/"
+words = "query"
+min = "minPrice"
+max = "maxPrice"
+newest = "sortBy=creation_time_descend"
+cheapest = "sortBy=price_ascend"
+note = "Uses the location set in Marketplace."
+off = true

@@ -1,0 +1,92 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Offline library</title>
+<link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="/style.css">
+</head>
+<body>
+<a class="skip" href="#h-items">Skip to the items</a>
+
+<header class="top">
+  <div class="top-row">
+    <h1>Offline library</h1>
+    <a class="chip" id="chip" href="#h-read" hidden></a>
+    <button type="button" id="refresh">Refresh</button>
+  </div>
+  <p class="stamp" id="stamp">Reading the library&hellip;</p>
+  <p class="root" id="root"></p>
+</header>
+
+<main id="main">
+  <noscript><p class="banner">This page needs JavaScript to show the list. Run <code>library status</code> in a terminal for the totals.</p></noscript>
+  <div id="banner" class="banner" role="status" hidden></div>
+
+  <section id="attention-section" aria-labelledby="h-attention" hidden>
+    <h2 id="h-attention">Flagged</h2>
+    <ul class="flags" id="flags"></ul>
+  </section>
+
+  <section id="read-section" aria-labelledby="h-read" hidden>
+    <h2 id="h-read" tabindex="-1">Reader</h2>
+    <div class="read" id="read"></div>
+  </section>
+
+  <section id="items-section" aria-labelledby="h-items" hidden>
+    <h2 id="h-items" tabindex="-1">Items</h2>
+    <div role="search" class="search">
+      <label for="q" class="vh">Search the items</label>
+      <input type="search" id="q" placeholder="Search name, path, shelf, source, note, rights, state" autocomplete="off" maxlength="200" aria-describedby="q-hint">
+    </div>
+    <p class="hint" id="q-hint">Searches this list, and every word must match. To search inside a book or Wikipedia, open it and use its own search box.</p>
+    <div class="doors" id="doors" role="group" aria-label="Shelves"></div>
+    <p class="hint" id="shelf-about" hidden></p>
+    <div class="filters">
+      <label class="field"><span>State</span><select id="f-state"></select></label>
+      <label class="field"><span>Rights</span><select id="f-basis"></select></label>
+      <label class="field"><span>Sort</span>
+        <select id="sort">
+          <option value="shelf">Shelf order</option>
+          <option value="size">Largest first</option>
+          <option value="name">Name</option>
+          <option value="added">Added, newest first</option>
+          <option value="look">Flagged first</option>
+        </select>
+      </label>
+    </div>
+    <p class="count" id="count" role="status"></p>
+    <div class="empty" id="empty" hidden>
+      <p id="empty-text"></p>
+      <code class="cmd" id="empty-cmd" hidden></code>
+      <button type="button" id="clear">Clear search and filters</button>
+    </div>
+    <ul class="items" id="items"></ul>
+    <p><button type="button" id="more" hidden></button></p>
+  </section>
+
+  <section id="drive-section" aria-labelledby="h-drive" hidden>
+    <h2 id="h-drive">Drive</h2>
+    <div class="tiles" id="tiles"></div>
+  </section>
+
+  <section id="todo-section" aria-labelledby="h-todo" hidden>
+    <h2 id="h-todo">Listed but not on the drive</h2>
+    <p class="hint" id="todo-hint"></p>
+    <ul class="todo" id="todo"></ul>
+  </section>
+</main>
+
+<footer>
+  <p>This window reads the manifest and the sizes on disk. It never reads a file&rsquo;s bytes and never writes. <code>library verify</code> re-reads the bytes.</p>
+  <p>KB, MB, GB and TB here count in steps of 1,024. Rights follow US rules of thumb; an edition or translation can carry its own copyright. This is a record, not legal advice.</p>
+  <div class="foot-controls">
+    <button type="button" id="size">Text size: normal</button>
+    <label class="keys"><input type="checkbox" id="keys" checked> Use / to focus the search</label>
+  </div>
+</footer>
+<script src="/logic.js"></script>
+<script src="/app.js"></script>
+</body>
+</html>

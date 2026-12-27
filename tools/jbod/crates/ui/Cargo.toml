@@ -1,0 +1,11 @@
+[package]
+name = "jbod_ui"
+description = "The local read-only window: a loopback web server, three embedded web files, polling JSON."
+edition.workspace = true
+version.workspace = true
+rust-version.workspace = true
+license.workspace = true
+
+[dependencies]
+serde_json.workspace = true
+tiny_http = "0.12.0"

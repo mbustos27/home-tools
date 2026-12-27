@@ -1,0 +1,11 @@
+[package]
+name = "jbod_core"
+description = "Pure rules for the JBOD suite: parsers, verdicts, alerts, watch, capacity. No I/O, no Windows, no environment."
+edition.workspace = true
+version.workspace = true
+rust-version.workspace = true
+license.workspace = true
+
+[dependencies]
+serde.workspace = true
+serde_json.workspace = true

@@ -1,0 +1,45 @@
+# launch-deck settings. Save this file, then choose "Reload settings" in the launcher.
+
+# Opens and closes the launcher: Alt, Ctrl, Shift or Win, plus a letter, digit, F-key or Space.
+hotkey = "Alt+Space"
+
+# The last row searches the web. {} is what was typed. "" turns the row off.
+web_search = "https://duckduckgo.com/?q={}"
+
+# Every folder inside these gets a row. Example: ["~/Projects"]
+folders_in = []
+
+# Steam and Epic games and the Start menu are found on their own. Folders of other shortcuts go here.
+games_in = []
+apps_in = []
+
+# Apps and games whose name contains one of these words are left out.
+hide = []
+
+# Stay closed while a full-screen game or video is in front.
+quiet_in_full_screen = true
+
+# With nothing typed, the first rows are what your tools say is due. Only tools with a "today" line are asked.
+today = false
+
+# Alerts on a phone: the program that sends one, run with two more words, the tool's name and its "alert" line.
+# Only tools with an "alert" line are told about, and what is due is never sent. Example: ["~/bin/send-alert.exe"]
+alert_with = []
+
+# What is due on a day is told between these hours, by the day before. What is due at a time is told at that time.
+alert_from = 8
+alert_until = 21
+
+# Your own tools. One block each.
+# [[tool]]
+# name = "Notes"
+# about = "Search my notes"
+# words = "journal diary"              # more words that find it
+# dir = "~/Projects/notes"
+# run = ["target/release/notes.exe", "ui", "--no-open"]
+# port = 8080                          # its page on 127.0.0.1; leave out if it has its own window
+# opens_itself = false                 # true if it opens the browser by itself
+# keep_running = false                 # true if "Close all tools" should leave it running
+# today = ["target/release/notes.exe", "today", "--json"]   # what is due, see README
+# alert = "A note is due"              # the words on the phone when a "today" row is due
+# wait_seconds = 60                    # if its page takes longer than 20 seconds to answer

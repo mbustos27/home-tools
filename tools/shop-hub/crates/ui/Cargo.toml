@@ -1,0 +1,21 @@
+[package]
+name = "shop_ui"
+description = "shop-hub's local window: served on 127.0.0.1 only and opened in the browser."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[features]
+# Builds `shop_ui::fake::FakeBackend` (invented data) for the demo example. Off in real builds.
+demo = []
+
+[dependencies]
+shop_core.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+tiny_http.workspace = true
+
+[[example]]
+name = "demo"
+required-features = ["demo"]

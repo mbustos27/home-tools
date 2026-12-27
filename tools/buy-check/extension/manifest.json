@@ -1,0 +1,58 @@
+{
+  "manifest_version": 3,
+  "name": "buy-check",
+  "version": "0.4.0",
+  "description": "While you shop, checks whether a product works with the gear you own. Talks only to buy-check on your own PC.",
+  "permissions": [
+    "storage"
+  ],
+  "host_permissions": [
+    "http://127.0.0.1:8772/*",
+    "http://127.0.0.1:8773/*"
+  ],
+  "background": {
+    "service_worker": "background.js"
+  },
+  "content_scripts": [
+    {
+      "matches": [
+        "https://www.amazon.com/dp/*",
+        "https://www.amazon.com/*/dp/*",
+        "https://www.amazon.com/gp/product/*",
+        "https://www.ebay.com/itm/*",
+        "https://www.newegg.com/p/*",
+        "https://www.newegg.com/*/p/*",
+        "https://www.bestbuy.com/site/*.p*",
+        "https://www.bhphotovideo.com/c/product/*",
+        "https://www.walmart.com/ip/*",
+        "https://www.microcenter.com/product/*"
+      ],
+      "js": [
+        "content.js"
+      ],
+      "run_at": "document_idle",
+      "exclude_matches": [
+        "https://*/*/cart*",
+        "https://*/cart*",
+        "https://*/*checkout*",
+        "https://*/gp/cart/*",
+        "https://*/gp/buy/*",
+        "https://*/gp/your-account/*",
+        "https://*/your-orders/*",
+        "https://*/*/myaccount*",
+        "https://*/site/customer/*",
+        "https://*/account/*",
+        "https://*/*signin*",
+        "https://*/ap/*"
+      ]
+    }
+  ],
+  "action": {
+    "default_title": "Open the buy-check window"
+  },
+  "icons": {
+    "16": "icon16.png",
+    "48": "icon48.png",
+    "128": "icon128.png"
+  }
+}

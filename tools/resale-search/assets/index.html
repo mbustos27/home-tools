@@ -1,0 +1,107 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<meta name="referrer" content="no-referrer">
+<title>resale-search</title>
+<link rel="stylesheet" href="/app.css">
+<script src="/app.js" defer></script>
+</head>
+<body>
+<a class="skip" href="#main">Skip to the content</a>
+
+<header class="top">
+  <div class="top-row">
+    <div class="brand">
+      <span class="logo" aria-hidden="true"></span>
+      <span class="name">resale-search</span>
+      <span id="version" class="muted small"></span>
+    </div>
+    <div class="prefs">
+      <label>Theme
+        <select id="pref-theme">
+          <option value="system">System</option>
+          <option value="light">Light</option>
+          <option value="dark">Dark</option>
+        </select>
+      </label>
+      <label>Text
+        <select id="pref-size">
+          <option value="normal">Normal</option>
+          <option value="large">Large</option>
+          <option value="xlarge">Extra large</option>
+        </select>
+      </label>
+      <button type="button" id="close" class="quiet">Close</button>
+    </div>
+  </div>
+</header>
+
+<main id="main" class="stack" tabindex="-1">
+  <form id="form" class="card stack" aria-labelledby="in-h" novalidate>
+    <h2 id="in-h">Search resale sites</h2>
+    <div class="form-row">
+      <label class="wide">Search for <input id="words" autocomplete="off" spellcheck="false" placeholder="carhartt detroit jacket"></label>
+      <label class="narrow">Size <input id="size" autocomplete="off" placeholder="L, 32, 10.5"></label>
+      <label class="narrow">Lowest $ <input id="min" inputmode="decimal" autocomplete="off"></label>
+      <label class="narrow">Highest $ <input id="max" inputmode="decimal" autocomplete="off"></label>
+      <label class="narrow">Order
+        <select id="sort">
+          <option value="newest">Newest</option>
+          <option value="cheapest">Cheapest</option>
+          <option value="best">Best match</option>
+        </select>
+      </label>
+    </div>
+    <fieldset>
+      <legend>Sites</legend>
+      <div id="sites" class="checks"></div>
+    </fieldset>
+    <div class="actions">
+      <button type="submit" id="find">Search</button>
+      <button type="button" id="clear" class="quiet">Clear</button>
+    </div>
+    <p id="status" class="result" role="status" aria-live="polite"></p>
+  </form>
+
+  <section id="saved-box" class="card" hidden aria-labelledby="saved-h">
+    <h2 id="saved-h">Saved searches</h2>
+    <ul id="saved" class="list"></ul>
+  </section>
+
+  <section id="out" class="stack" hidden aria-labelledby="out-h">
+    <div class="row">
+      <h2 id="out-h" tabindex="-1"></h2>
+      <div class="actions">
+        <button type="button" id="open-all"></button>
+        <button type="button" id="pictures" class="secondary">All sites as pictures</button>
+      </div>
+    </div>
+    <div id="links" class="grid"></div>
+    <form id="save-form" class="card form-row" novalidate>
+      <label class="grow">Save this search as <input id="save-name" autocomplete="off" maxlength="80"></label>
+      <button type="submit" class="secondary">Save</button>
+    </form>
+    <h2 id="ebay-h">eBay results</h2>
+    <p id="ebay-note" class="muted" role="status"></p>
+    <div id="ebay" class="grid"></div>
+  </section>
+
+  <section class="card stack" aria-labelledby="kept-h">
+    <h2 id="kept-h">Kept listings, cheapest total first</h2>
+    <form id="keep-form" class="form-row" novalidate>
+      <label class="wide">Listing link <input id="k-url" autocomplete="off" spellcheck="false" placeholder="https://"></label>
+      <label class="narrow">Price $ <input id="k-price" inputmode="decimal" autocomplete="off"></label>
+      <label class="narrow">Shipping $ <input id="k-ship" inputmode="decimal" autocomplete="off" placeholder="unknown"></label>
+      <label class="grow">Note <input id="k-note" autocomplete="off" maxlength="200"></label>
+      <button type="submit" class="secondary">Keep</button>
+    </form>
+    <p id="keep-status" class="result" role="status" aria-live="polite"></p>
+    <ul id="kept" class="list"></ul>
+  </section>
+</main>
+<footer class="foot small">Searches open in your browser on each site. Only eBay results are read here, through eBay's own API. Google Images can include sold items.</footer>
+</body>
+</html>
