@@ -28,7 +28,8 @@ fn main() -> ExitCode {
         }
         Some("start") => start(),
         Some("config") => {
-            print!("{}", catalog::launcher_blocks(&catalog::load(), &bin_dir()));
+            let bin = bin_dir();
+            println!("{}\n{}", catalog::show_line(&bin), catalog::launcher_blocks(&catalog::load(), &bin));
             Ok(())
         }
         Some("build") => pick(&names).and_then(|t| build(&t, fast)),
@@ -129,10 +130,7 @@ fn start() -> Result<(), String> {
 fn write_new_config(path: &Path, tools: &[Tool], bin: &Path) -> Result<bool, String> {
     let say = |e: std::io::Error| format!("{}: {e}", path.display());
     std::fs::create_dir_all(path.parent().unwrap_or(Path::new("."))).map_err(say)?;
-    let text = format!(
-        "# Launch Deck settings, written by home-tools. Every setting is explained in Launch Deck's README.\nhotkey = \"Alt+Space\"\ntoday = true\n\n{}",
-        catalog::launcher_blocks(tools, bin)
-    );
+    let text = catalog::launcher_settings(tools, bin, "home-tools");
     match std::fs::OpenOptions::new().write(true).create_new(true).open(path) {
         Ok(mut f) => std::io::Write::write_all(&mut f, text.as_bytes()).map(|()| true).map_err(say),
         Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => Ok(false),
@@ -182,6 +180,21 @@ fn build(folders: &[Folder], fast: bool) -> Result<(), String> {
     if me.parent() != Some(&dist) {
         std::fs::copy(&me, dist.join(exe("home-tools"))).map_err(|e| e.to_string())?;
     }
+    // The program that shows the tools' windows.
+    println!("== setup");
+    let mut c = Command::new("cargo");
+    c.args(["build", "--locked", "--manifest-path"])
+        .arg(here.join("setup").join("Cargo.toml"))
+        .arg("--target-dir")
+        .arg(&target);
+    if !fast {
+        c.arg("--release");
+    }
+    if !c.status().map_err(|e| format!("cargo: {e}"))?.success() {
+        return Err("setup did not build".into());
+    }
+    let from = target.join(profile).join(exe("home-tools-setup"));
+    std::fs::copy(&from, dist.join(catalog::APP)).map_err(|e| format!("{}: {e}", from.display()))?;
     println!("Built into {}", dist.display());
     Ok(())
 }

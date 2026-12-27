@@ -2,6 +2,8 @@
 //!
 //! New files are unpacked beside the old ones first and swapped in at the end, so a failed install leaves what was there. Only files
 //! setup wrote are ever removed: `installed.json` lists them.
+/// This program without the tools packed behind it: opens tools from the Start menu, shows their pages, and uninstalls.
+pub use crate::catalog::APP;
 use crate::catalog::{self, LAUNCHER, Tool, exe};
 use crate::win::{self, Value};
 use serde::{Deserialize, Serialize};
@@ -11,8 +13,6 @@ use std::io::{Cursor, Read, Seek, SeekFrom};
 use std::path::{Component, Path, PathBuf};
 
 pub const VERSION: &str = env!("CARGO_PKG_VERSION");
-/// This program without the tools packed behind it: opens tools from the Start menu, and uninstalls.
-pub const APP: &str = "home-tools-app.exe";
 const RECORD: &str = "installed.json";
 const MARK: &[u8; 8] = b"HOMETOOL";
 /// The value Launch Deck itself writes, so its own switch shows the same.
@@ -552,7 +552,8 @@ fn unpack(pack: &mut Pack, me: &Path, new: &Path, tools: &[Tool], step: &mut imp
     let order = std::iter::once(None).chain(tools.iter().map(|t| Some(t.folder.as_str())));
     for who in order {
         for (rel, i, size) in pack.files.clone() {
-            if owner(&rel, &all) != who {
+            // The zip has this program too, for use without installing.
+            if owner(&rel, &all) != who || rel == APP {
                 continue;
             }
             let mut b = Vec::with_capacity(size as usize);
@@ -632,10 +633,7 @@ fn deck_settings(p: &Places, rec: &mut Record, notes: &mut Vec<String>) -> bool 
         return false;
     }
     let file = p.deck.join("config.toml");
-    let text = format!(
-        "# Launch Deck settings, written by Home Tools setup. Every setting is explained in Launch Deck's README.\n# Setup leaves this file alone once it is changed.\nhotkey = \"Alt+Space\"\ntoday = true\n\n{}",
-        catalog::launcher_blocks(&catalog::load(), &p.dir)
-    );
+    let text = catalog::launcher_settings(&catalog::load(), &p.dir, "Home Tools setup");
     match fs::read_to_string(&file) {
         Ok(now) if Some(&now) != rec.deck_settings.as_ref() && now != text => return true,
         Err(e) if e.kind() != std::io::ErrorKind::NotFound => {
@@ -685,6 +683,15 @@ pub struct Removed {
     pub left: usize,
 }
 
+/// Deletes the program that uninstalled, once it has ended, and its folder if nothing else is in it.
+pub fn clean(dir: &Path, pid: u32) {
+    win::wait_for(pid);
+    if dir.is_absolute() && record(dir).is_none() {
+        let _ = fs::remove_file(dir.join(APP));
+        let _ = fs::remove_dir(dir);
+    }
+}
+
 /// Removes these tools. With the last one, everything setup wrote goes.
 pub fn uninstall(p: &Places, which: &[String]) -> Result<Removed, String> {
     let mut rec = record(&p.dir).ok_or_else(|| format!("{} has no list of installed files, so nothing was removed.", p.dir.display()))?;
@@ -716,6 +723,7 @@ pub fn uninstall(p: &Places, which: &[String]) -> Result<Removed, String> {
         rec.deck_settings = None;
     }
     let me = std::env::current_exe().unwrap_or_default();
+    let mut later = false;
     let (files, stay): (Vec<String>, Vec<String>) = rec.files.into_iter().partition(|f| goes(owner(f, &tools)));
     for f in &files {
         // Written by setup, but a changed file could still point elsewhere.
@@ -729,6 +737,18 @@ pub fn uninstall(p: &Places, which: &[String]) -> Result<Removed, String> {
             if fs::rename(&me, &to).is_ok() {
                 continue;
             }
+            // The tools are on another drive than the temporary folder, and a move cannot cross drives. A copy there finishes the job.
+            fs::copy(&me, &to).map_err(|e| at(e, &to))?;
+            let pid = std::process::id().to_string();
+            let started = std::process::Command::new(&to)
+                .arg("clean")
+                .arg(&p.dir)
+                .arg(pid)
+                .current_dir(std::env::temp_dir())
+                .spawn();
+            started.map_err(|e| at(e, &to))?;
+            later = true;
+            continue;
         }
         match fs::remove_file(&file) {
             Err(e) if e.kind() != std::io::ErrorKind::NotFound && file != me => return Err(at(e, &file)),
@@ -746,7 +766,7 @@ pub fn uninstall(p: &Places, which: &[String]) -> Result<Removed, String> {
         return Ok(Removed { left: 0 });
     }
     let _ = fs::remove_file(p.dir.join(RECORD));
-    let left = fs::read_dir(&p.dir).map_or(0, |d| d.count());
+    let left = fs::read_dir(&p.dir).map_or(0, |d| d.count()).saturating_sub(later as usize);
     let _ = fs::remove_dir(&p.dir);
     win::delete_key(&p.key)?;
     win::icons_changed();
@@ -1074,6 +1094,19 @@ mod tests {
         );
         assert_eq!(profile("everything").unwrap(), Choice::all().tools);
         assert!(profile("x").unwrap_err().contains("everyday"));
+    }
+
+    #[test]
+    fn the_last_program_goes_only_when_nothing_is_installed() {
+        let f = Fx::new("clean");
+        f.install("one", &Choice::all()).unwrap();
+        clean(&f.p.dir, 0);
+        assert!(f.has(APP), "tools are installed, so it stays");
+        let other = f.root.join("left");
+        fs::create_dir_all(&other).unwrap();
+        fs::write(other.join(APP), "x").unwrap();
+        clean(&other, 0);
+        assert!(!other.exists());
     }
 
     #[test]

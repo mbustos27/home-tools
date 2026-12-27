@@ -77,6 +77,24 @@ fn the_launcher_only_gets_tools_that_are_there() {
 }
 
 #[test]
+fn launch_deck_shows_pages_with_our_window_only_when_it_is_there() {
+    let bin = std::env::temp_dir().join(format!("home-tools-show-{}", std::process::id()));
+    std::fs::create_dir_all(&bin).unwrap();
+    let read = || toml::from_str::<toml::Table>(&catalog::launcher_settings(&catalog::load(), &bin, "a test")).unwrap();
+    assert!(!read().contains_key("show_with"));
+    for t in catalog::load() {
+        for p in &t.programs {
+            std::fs::write(bin.join(catalog::exe(p)), "").unwrap();
+        }
+    }
+    std::fs::write(bin.join(catalog::APP), "").unwrap();
+    let t = read();
+    assert!(t["show_with"][0].as_str().unwrap().ends_with("/home-tools-app.exe") && t["show_with"][1].as_str() == Some("page"));
+    assert!(t["tool"].as_array().unwrap().iter().all(|t| t.get("show_with").is_none()));
+    std::fs::remove_dir_all(&bin).unwrap();
+}
+
+#[test]
 fn settings_that_are_already_there_are_left_alone() {
     let dir = temp("config");
     let file = dir.join("deck").join("config.toml");

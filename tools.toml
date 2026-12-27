@@ -73,9 +73,8 @@ group = "games"
 about = "League of Legends and Deadlock companion in one small window."
 programs = ["lane-check"]
 [tool.launcher]
-run = ["lane-check.exe", "ui"]
+run = ["lane-check.exe", "ui", "--no-open"]
 port = 8790
-opens_itself = true
 keep_running = true
 words = "lol league deadlock runes"
 
@@ -146,7 +145,6 @@ programs = ["drive-flipper"]
 [tool.launcher]
 run = ["drive-flipper.exe", "ui"]
 port = 8778
-opens_itself = true
 words = "ssd hdd resale certificate"
 
 [[tool]]

@@ -34,7 +34,7 @@
 </picture>
 
 It installs for you only, without administrator rights, and puts each tool in the Start menu. A newer installer updates the tools and
-keeps your data and settings. Most tools open as a page in your browser that only this computer can reach. Commands that move or wipe
+keeps your data and settings. Every tool opens in its own window, and its page can only be reached from this computer. Commands that move or wipe
 something show a preview until you confirm.
 
 <details>

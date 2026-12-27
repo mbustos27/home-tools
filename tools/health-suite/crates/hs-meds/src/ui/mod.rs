@@ -248,7 +248,7 @@ impl App {
             self.log_at = None;
         }
         ui.horizontal(|ui| {
-            ui.label(RichText::new("Medications").font(theme::bold(20.0)).color(ui.visuals().strong_text_color()));
+            ui.label(RichText::new("Medication Reminders").font(theme::bold(20.0)).color(ui.visuals().strong_text_color()));
             ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                 if button(ui, "Settings").clicked() {
                     self.screen = Screen::Settings;

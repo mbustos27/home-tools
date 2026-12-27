@@ -628,7 +628,7 @@ impl App {
         egui::TopBottomPanel::top("header").show(ctx, |ui| {
             ui.add_space(6.0);
             ui.horizontal(|ui| {
-                ui.label(RichText::new("Offline library").font(theme::bold(21.0)).color(ui.visuals().strong_text_color()));
+                ui.label(RichText::new("Library").font(theme::bold(21.0)).color(ui.visuals().strong_text_color()));
                 ui.add_space(12.0);
                 ui.selectable_value(&mut self.tab, Tab::Library, "Library");
                 ui.selectable_value(&mut self.tab, Tab::Read, "Read");

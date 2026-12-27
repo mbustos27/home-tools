@@ -16,7 +16,7 @@ const CSP: &str = "default-src 'none'; style-src 'unsafe-inline'; script-src 'se
 
 /// The look shared by the local windows (space-hunter and the tools built on it).
 pub const CSS: &str = r#"
-:root{color-scheme:light dark;--bg:light-dark(#fff,#0b1020);--ink:light-dark(#0b1630,#e8ecf6);--mute:light-dark(#4a5672,#a3aecb);--line:light-dark(#dde2ee,#26324f);--panel:light-dark(#f3f5fa,#141d38);--acc:light-dark(#3557c9,#7d9cff);--over:#c40d52;--track:light-dark(#dde2ee,#1a2547)}
+:root{color-scheme:light dark;--bg:light-dark(#e8effa, #040915);--ink:light-dark(#101c34, #eff2f7);--mute:light-dark(#3e4d69, #bcc5d3);--line:light-dark(#cdd6e8, #2a374e);--panel:light-dark(#fbfcfe, #10192a);--acc:light-dark(#1251cc, #7caafe);--over:#c40d52;--track:light-dark(#dae3f3, #1f2a3f)}
 *{box-sizing:border-box}
 body{margin:0;background:var(--bg);color:var(--ink);font:1rem/1.5 system-ui,sans-serif}
 main{max-width:75rem;margin:0 auto;padding:1.5rem 1.25rem}
@@ -168,9 +168,9 @@ pub fn page(scans: &[DriveScan], ctx: &Ctx, min_bytes: u64, sense: Option<&crate
         .unwrap_or_default();
     let stamp = html(&crate::fmt::local_stamp());
     format!(
-        r#"<!DOCTYPE html><html lang=en><head><meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1"><title>space-hunter</title>
+        r#"<!DOCTYPE html><html lang=en><head><meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1"><title>Space Hunter</title>
 <style>{css}</style></head><body><main>
-<header><h1>space-hunter</h1><button type=button id=stop>Stop window</button></header>
+<header><h1>Space Hunter</h1><button type=button id=stop>Stop window</button></header>
 <p id=state role=status class=mute>Read {stamp}. This page does not refresh: run the command again for a new read. space-hunter ran none of the commands below.</p>
 <noscript><p class=mute>Copy and Stop need JavaScript. Select a command to copy it; press Ctrl+C in the terminal to stop.</p></noscript>
 <nav aria-label="On this page"><a href=#plan>Reclaim plan</a> <a href=#move>Could move</a> <a href=#moves>Moved</a> {changed_link}<a href=#folders>Folders</a></nav>

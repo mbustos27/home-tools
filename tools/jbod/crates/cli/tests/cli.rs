@@ -1858,7 +1858,7 @@ fn ui_serves_the_same_picture_as_status_and_runs_nothing() {
 
     let (code, page) = window_get(&w, "/");
     assert_eq!(code, 200);
-    assert!(page.contains("<title>JBOD suite</title>"));
+    assert!(page.contains("<title>Drives</title>"));
     // looking at the window wrote nothing about the drives
     let names: Vec<String> = fs::read_dir(fx.home()).map(|d| d.map(|e| e.unwrap().file_name().to_string_lossy().into_owned()).collect()).unwrap_or_default();
     assert!(

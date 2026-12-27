@@ -152,6 +152,11 @@ pub fn open_in_browser(url: &str) {
         use std::os::windows::process::CommandExt;
         use std::process::Command;
         if OWN_WINDOW.load(std::sync::atomic::Ordering::Relaxed) {
+            // In Home Tools, the window every tool there has.
+            let shared = std::env::current_exe().ok().map(|me| me.with_file_name("home-tools-app.exe")).filter(|p| p.is_file());
+            if shared.is_some_and(|p| Command::new(p).args(["page", url, "Lane Check"]).spawn().is_ok()) {
+                return;
+            }
             for exe in app_browsers(&|key| std::env::var(key).ok()) {
                 // A browser is a windowed program: no console comes with it.
                 if exe.is_file() && Command::new(&exe).arg(format!("--app={url}")).arg("--window-size=1040,880").spawn().is_ok() {

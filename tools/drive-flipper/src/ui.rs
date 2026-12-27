@@ -116,8 +116,8 @@ pub fn security_headers(content_type: &str) -> Vec<(&'static str, String)> {
 }
 
 const PAGE_CSS: &str = r#"
-:root{--bg:#f4f5f7;--panel:#fff;--ink:#16181d;--mute:#5d6472;--line:#dfe2e7;--a:#1f7a4d;--b:#2b5fab;--c:#a06400;--fail:#b3261e;--none:#7a808c;--link:#2b5fab}
-@media (prefers-color-scheme:dark){:root{--bg:#121417;--panel:#1b1e23;--ink:#e8eaee;--mute:#9aa1ad;--line:#2c3038;--a:#4cc38a;--b:#7aa7ef;--c:#e0a64a;--fail:#f07167;--none:#8a909b;--link:#8db4f2}}
+:root{--bg:#e8effa;--panel:#fbfcfe;--ink:#101c34;--mute:#3e4d69;--line:#cdd6e8;--a:#1f7a4d;--b:#2b5fab;--c:#a06400;--fail:#b3261e;--none:#7a808c;--link:#1251cc}
+@media (prefers-color-scheme:dark){:root{--bg:#040915;--panel:#10192a;--ink:#eff2f7;--mute:#bcc5d3;--line:#2a374e;--a:#4cc38a;--b:#7aa7ef;--c:#e0a64a;--fail:#f07167;--none:#8a909b;--link:#7caafe}}
 *{box-sizing:border-box}
 body{margin:0;background:var(--bg);color:var(--ink);font:14px/1.45 "Segoe UI",system-ui,-apple-system,Roboto,Helvetica,Arial,sans-serif;-webkit-font-smoothing:antialiased}
 main{max-width:980px;margin:0 auto;padding:28px 16px 40px}

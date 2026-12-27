@@ -6,6 +6,7 @@
 mod catalog;
 mod engine;
 mod open;
+mod shell;
 mod win;
 
 use engine::{Choice, Pack, Places};
@@ -30,6 +31,7 @@ const HELP: &str = "home-tools-setup.exe               install or update in a wi
 
 home-tools-app.exe                 the installed copy
   open NAME                        open a tool
+  page ADDRESS                     show the page of a running tool
   uninstall [--quiet] [--tools ..] remove the tools; their data stays";
 
 enum Msg {
@@ -123,12 +125,54 @@ fn run(args: &Args, quiet: bool) -> Result<(), String> {
             println!("{HELP}");
             return Ok(());
         }
+        // Started by an uninstall that could not remove its own program.
+        "clean" => {
+            if let [_, dir, pid] = &args.0[..] {
+                engine::clean(Path::new(dir), pid.parse().unwrap_or(0));
+            }
+            return Ok(());
+        }
         "pack" => {
             return match &args.0[..] {
                 [_, zip, out] => engine::pack(&me, Path::new(zip), Path::new(out), None),
                 [_, zip, out, tool] => engine::pack(&me, Path::new(zip), Path::new(out), Some(tool)),
                 _ => Err("pack ZIP OUT [NAME]".into()),
             };
+        }
+        // Launch Deck started the tool already and asks for its page. `--beside`: a link in a tool's window that opens a second one.
+        "page" => {
+            let url = args.0.get(1).ok_or("page ADDRESS [NAME]")?;
+            let Some((own, port)) = open::local(url) else {
+                return Err(format!("{url}: not a page of a tool on this computer"));
+            };
+            if !win_can_open() {
+                return win::open(url);
+            }
+            let beside = args.has("--beside");
+            let given = args.0.get(2).filter(|n| !n.starts_with("--")).cloned();
+            let known = open::whose(url);
+            let id = known.as_ref().map_or(format!("port-{port}"), |k| k.0.clone());
+            // A page of a part of a tool shows that tool's icon.
+            let icon = |of: &str| Some(here.join("icons").join(format!("{of}.ico"))).filter(|i| i.is_file());
+            let from = args.0.iter().skip_while(|a| *a != "--beside").nth(1);
+            let icon = icon(&id).or_else(|| icon(from?)).unwrap_or_default();
+            let name = given.or(known.map(|k| k.1));
+            let to = url.clone();
+            return shell::run(
+                shell::Shown {
+                    id: &if beside && url.trim_end_matches('/') != own.trim_end_matches('/') {
+                        format!("{id}-more")
+                    } else {
+                        id
+                    },
+                    titled: beside || name.is_none(),
+                    name: name.as_deref().unwrap_or("Home Tools"),
+                    own,
+                    go: Some(url),
+                    icon,
+                },
+                move || Ok(open::Opened::Page(to)),
+            );
         }
         "open" => return open_tool(args.0.get(1).map_or("", |s| s), &here),
         _ => {}
@@ -145,6 +189,9 @@ fn run(args: &Args, quiet: bool) -> Result<(), String> {
                 dir: here,
                 ..around.unwrap_or(p)
             };
+        }
+        if engine::record(&p.dir).is_none() {
+            return Err("This program shows the tools' windows. Run home-tools.exe start in this folder, or install Home Tools with home-tools-setup.exe.".into());
         }
         if quiet || first == "uninstall" && !win_can_open() {
             let had = engine::record(&p.dir).map(|r| r.choice.tools).unwrap_or_default();
@@ -191,12 +238,34 @@ fn win_can_open() -> bool {
     wry::webview_version().is_ok()
 }
 
-/// A tool that opens fast shows nothing in between. A slow one gets a small window that says so.
+/// A tool with a page gets our window. One with its own window is started, and a slow one gets a small window that says so.
 fn open_tool(folder: &str, dir: &Path) -> Result<(), String> {
     let (name, l) = open::find(folder)?;
     let (tx, rx) = std::sync::mpsc::channel();
     let (n, d) = (name.clone(), dir.to_path_buf());
-    std::thread::spawn(move || tx.send(open::open(&n, &l, &d)));
+    if l.port.is_some() && l.opens_itself != Some(true) {
+        if win_can_open() {
+            let icon = dir.join("icons").join(format!("{folder}.ico"));
+            let own = open::page(folder)?;
+            return shell::run(
+                shell::Shown {
+                    id: folder,
+                    name: &name,
+                    own,
+                    go: None,
+                    titled: false,
+                    icon,
+                },
+                move || open::open(&n, &l, &d),
+            );
+        }
+        return match open::open(&n, &l, &d)? {
+            open::Opened::Page(url) => win::open(&url),
+            open::Opened::Itself => Ok(()),
+        };
+    }
+    // A second start of a tool with its own window: the tool brings its window forward itself.
+    std::thread::spawn(move || tx.send(open::open(&n, &l, &d).map(|_| ())));
     if let Ok(r) = rx.recv_timeout(Duration::from_millis(1500)) {
         return r;
     }

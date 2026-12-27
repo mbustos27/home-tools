@@ -2,7 +2,10 @@
 use std::ffi::c_void;
 use std::path::{Path, PathBuf};
 use windows::Win32::Foundation::{CloseHandle, ERROR_FILE_NOT_FOUND, HWND, WAIT_OBJECT_0};
-use windows::Win32::Graphics::Dwm::{DWMWA_WINDOW_CORNER_PREFERENCE, DWMWCP_ROUND, DwmSetWindowAttribute};
+use windows::Win32::Graphics::Dwm::{
+    DWMWA_BORDER_COLOR, DWMWA_CAPTION_COLOR, DWMWA_TEXT_COLOR, DWMWA_USE_IMMERSIVE_DARK_MODE, DWMWA_WINDOW_CORNER_PREFERENCE, DWMWCP_ROUND,
+    DwmSetWindowAttribute,
+};
 use windows::Win32::System::Com::{
     CLSCTX_INPROC_SERVER, COINIT_APARTMENTTHREADED, CoCreateInstance, CoInitializeEx, CoTaskMemFree, IPersistFile,
 };
@@ -17,12 +20,16 @@ use windows::Win32::System::Threading::{
     OpenProcess, PROCESS_NAME_WIN32, PROCESS_QUERY_LIMITED_INFORMATION, PROCESS_SYNCHRONIZE, PROCESS_TERMINATE, QueryFullProcessImageNameW,
     TerminateProcess, WaitForSingleObject,
 };
+use windows::Win32::UI::Shell::SetCurrentProcessExplicitAppUserModelID;
 use windows::Win32::UI::Shell::{
     FOLDERID_Desktop, FOLDERID_LocalAppData, FOLDERID_Programs, FOS_PICKFOLDERS, FileOpenDialog, IFileOpenDialog, IShellItem, IShellLinkW,
     KF_FLAG_DEFAULT, SHCNE_ASSOCCHANGED, SHCNF_IDLIST, SHChangeNotify, SHCreateItemFromParsingName, SHGetKnownFolderPath,
     SIGDN_FILESYSPATH, ShellExecuteW, ShellLink,
 };
-use windows::Win32::UI::WindowsAndMessaging::{IDYES, MB_ICONERROR, MB_ICONINFORMATION, MB_YESNO, MessageBoxW, SW_SHOWNORMAL};
+use windows::Win32::UI::WindowsAndMessaging::{
+    FindWindowW, IDYES, IsIconic, MB_ICONERROR, MB_ICONINFORMATION, MB_YESNO, MSG, MessageBoxW, PostMessageW, SW_RESTORE, SW_SHOWNORMAL,
+    SetForegroundWindow, ShowWindow,
+};
 use windows::core::{GUID, HSTRING, Interface, PCWSTR, PWSTR, w};
 
 fn com() {
@@ -233,6 +240,16 @@ pub fn end(pid: u32) -> bool {
     }
 }
 
+/// Waits until a program has ended, at most half a minute.
+pub fn wait_for(pid: u32) {
+    unsafe {
+        if let Ok(h) = OpenProcess(PROCESS_SYNCHRONIZE, false, pid) {
+            WaitForSingleObject(h, 30_000);
+            let _ = CloseHandle(h);
+        }
+    }
+}
+
 pub fn pick_folder(owner: isize, start: &Path) -> Option<PathBuf> {
     com();
     unsafe {
@@ -257,6 +274,55 @@ pub fn round_corners(hwnd: isize) {
             &round as *const _ as *const c_void,
             4,
         );
+    }
+}
+
+/// The title bar in this color, with black or white text, whichever reads better. Windows 10 only knows light and dark.
+pub fn title_bar(hwnd: isize, (r, g, b): (u8, u8, u8)) {
+    let dark = u32::from(r) * 299 + u32::from(g) * 587 + u32::from(b) * 114 < 128_000;
+    let back = u32::from(r) | u32::from(g) << 8 | u32::from(b) << 16;
+    let text: u32 = if dark { 0x00ff_ffff } else { 0x0020_2020 };
+    let all = [
+        (DWMWA_USE_IMMERSIVE_DARK_MODE, u32::from(dark)),
+        (DWMWA_CAPTION_COLOR, back),
+        (DWMWA_BORDER_COLOR, back),
+        (DWMWA_TEXT_COLOR, text),
+    ];
+    for (what, value) in all {
+        unsafe {
+            let _ = DwmSetWindowAttribute(HWND(hwnd as *mut c_void), what, &value as *const u32 as *const c_void, 4);
+        }
+    }
+}
+
+pub fn is_open(class: &str) -> bool {
+    unsafe { FindWindowW(&HSTRING::from(class), PCWSTR::null()).is_ok() }
+}
+
+/// Brings the window of this class to the front and posts it a message.
+pub fn bring_forward(class: &str, message: u32) {
+    unsafe {
+        let Ok(w) = FindWindowW(&HSTRING::from(class), PCWSTR::null()) else {
+            return;
+        };
+        if IsIconic(w).as_bool() {
+            let _ = ShowWindow(w, SW_RESTORE);
+        }
+        let _ = SetForegroundWindow(w);
+        let _ = PostMessageW(Some(w), message, Default::default(), Default::default());
+    }
+}
+
+/// The number of a message from the event loop's hook.
+pub fn message(m: *const c_void) -> u32 {
+    // The hook hands over a MSG that lives for the length of the call.
+    unsafe { (*(m as *const MSG)).message }
+}
+
+/// Windows groups taskbar buttons by this name. Without it every tool would share one button.
+pub fn own_taskbar_button(id: &str) {
+    unsafe {
+        let _ = SetCurrentProcessExplicitAppUserModelID(&HSTRING::from(id));
     }
 }
 

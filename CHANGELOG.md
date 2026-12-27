@@ -1,14 +1,21 @@
 # Changelog
 
-## 0.5.2
+## 0.6.0
 
+- **Every tool has its own window.** Nine used to open as browser tabs. They now open in one shared kind of window, with the tool's icon,
+  its own taskbar button and a title bar in the page's color, and it remembers its size and place. Links to websites still open in your
+  browser. Closing a window leaves the tool running, as closing the tab did.
+- **One look.** Each group has its color from the house: rose for everyday tools, purple for games, blue for drives, green for Claude and
+  research. Backgrounds, cards, text and buttons follow it, light and dark. Game Night and Museum Wing keep their own scenes.
+- **Names match** in the Start menu, title bar and page.
+- Launch Deck has a setting, `show_with`, for the program that shows a tool's page. Without it, pages open in the browser as before. To
+  use it with settings you already have, add the line that `home-tools config` prints.
 - **An installer**, `home-tools-setup.exe`. It installs all the tools or the ones you choose, without administrator rights, puts them in
   the Start menu with their own icons, and can start Launch Deck with Windows.
 - **Profiles** on its first screen: everything, or Launch Deck with the everyday, games, drives, or Claude and research tools.
 - **A small installer for each tool**, such as `budget-setup.exe`, for when you want only one. A second one joins the first, and Launch
   Deck lists tools added later.
 - A newer installer updates the tools in place. If something goes wrong halfway, the old version is put back.
-- Tools open from the Start menu without a console window.
 - Removing it in Windows Settings takes away all the tools or the ones you choose, and leaves what you saved in them.
 - Launch Deck settings you already have are left as they are.
 - The zip is still there for use without installing.

@@ -143,6 +143,28 @@ pub fn exe(program: &str) -> String {
 }
 
 /// The `[[tool]]` blocks for every tool whose programs are in `bin`.
+/// The program that shows tools' pages in a window of their own. It is built from `setup`.
+pub const APP: &str = "home-tools-app.exe";
+
+/// The setting that makes Launch Deck show pages with it. It belongs above the first `[[tool]]`. Empty when the program is not there.
+pub fn show_line(bin: &Path) -> String {
+    let app = bin.join(APP);
+    if app.is_file() {
+        format!("show_with = [\"{}\", \"page\"]\n", app.display().to_string().replace('\\', "/"))
+    } else {
+        String::new()
+    }
+}
+
+/// Launch Deck's whole settings file. `by` is who writes it.
+pub fn launcher_settings(tools: &[Tool], bin: &Path, by: &str) -> String {
+    format!(
+        "# Launch Deck settings, written by {by}. Every setting is explained in Launch Deck's README.\n# This file is left alone once it is changed.\nhotkey = \"Alt+Space\"\ntoday = true\n{}\n{}",
+        show_line(bin),
+        launcher_blocks(tools, bin)
+    )
+}
+
 pub fn launcher_blocks(tools: &[Tool], bin: &Path) -> String {
     #[derive(Serialize)]
     struct Block<'a> {

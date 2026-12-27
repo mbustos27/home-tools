@@ -2,15 +2,15 @@
    every mark colour at least 3:1; meaning is carried by a word and an icon shape as well, never by colour alone. */
 :root {
   color-scheme: light dark;
-  --page: light-dark(#f6f7f9, #14171a);
-  --card: light-dark(#ffffff, #1d2227);
-  --track: light-dark(#dde2e8, #38414a);
-  --code-bg: light-dark(#eef1f4, #262d34);
-  --ink: light-dark(#1b1f24, #e6e9ec);
-  --muted: light-dark(#47525e, #a3adb8);
-  --line: light-dark(#d9dee4, #313941);
-  --line-strong: light-dark(#76828f, #7e8a97);
-  --focus: light-dark(#0b4fb3, #8cc2ff);
+  --page: light-dark(#e8effa, #040915);
+  --card: light-dark(#fbfcfe, #10192a);
+  --track: light-dark(#dae3f3, #1f2a3f);
+  --code-bg: light-dark(#dae3f3, #1f2a3f);
+  --ink: light-dark(#101c34, #eff2f7);
+  --muted: light-dark(#3e4d69, #bcc5d3);
+  --line: light-dark(#cdd6e8, #2a374e);
+  --line-strong: light-dark(#5774a9, #6280b6);
+  --focus: light-dark(#1251cc, #7caafe);
   --focus-w: 3px;
   --focus-off: 2px;
 

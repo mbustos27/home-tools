@@ -86,7 +86,7 @@
     var stale = !!state.error && !!state.data;
     $("main").classList.toggle("stale", stale);
     document.body.classList.toggle("stale", stale);
-    document.title = state.error ? "Offline library: read failed" : state.data ? "Offline library (" + plural(state.data.totals.items, "item", "items") + ")" : "Offline library";
+    document.title = state.error ? "Library: read failed" : state.data ? "Library (" + plural(state.data.totals.items, "item", "items") + ")" : "Library";
   }
 
   function renderChip(d) {

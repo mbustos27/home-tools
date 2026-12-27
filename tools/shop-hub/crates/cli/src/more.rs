@@ -35,21 +35,21 @@ fn window(tool: &str) -> Option<Window> {
     Some(match tool {
         "gear" => Window {
             port: buy_check_ui::port(Edition::Personal),
-            title: "<title>buy-check",
+            title: "<title>Buy Check",
             serve: || {
                 let _ = buy_check_ui::serve(Edition::Personal, || {});
             },
         },
         "gift" => Window {
             port: 8781,
-            title: "<title>gift-check",
+            title: "<title>Gift Check",
             serve: || {
                 gift_check::main_entry(vec!["ui".into(), "--no-open".into()]);
             },
         },
         "resale" => Window {
             port: resale_search::ui::PORT,
-            title: "<title>resale-search",
+            title: "<title>Resale Search",
             serve: || {
                 let _ = resale_search::ui::serve(resale_search::ui::PORT, false, resale_search::store::data_dir());
             },

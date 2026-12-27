@@ -463,7 +463,7 @@ fn ui_serves_the_status_rows_read_only_on_this_machine_and_changes_nothing() {
     let result = std::panic::catch_unwind(|| {
         assert!(up, "the window never answered");
         let page = http_get(port, "/", &host, false).unwrap();
-        assert!(page.contains("Content-Security-Policy") && page.contains("<title>broadcast status</title>"), "{page}");
+        assert!(page.contains("Content-Security-Policy") && page.contains("<title>Broadcast</title>"), "{page}");
         let api = http_get(port, "/api/status", &host, true).unwrap();
         assert!(api.starts_with("HTTP/1.1 200"), "{api}");
         let body = api.split("\r\n\r\n").nth(1).unwrap();

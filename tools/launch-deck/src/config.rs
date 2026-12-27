@@ -19,6 +19,8 @@ pub struct Config {
     pub apps_in: Vec<String>,
     /// Apps and games whose name contains one of these are left out.
     pub hide: Vec<String>,
+    /// The program and options that show a tool's page in a window; the address and the name are added. Empty: the browser.
+    pub show_with: Vec<String>,
     /// Stay closed while a full-screen game or video is in front.
     pub quiet_in_full_screen: bool,
     /// With nothing typed, the first rows are what the tools say is due.
@@ -40,6 +42,7 @@ impl Default for Config {
             games_in: vec![],
             apps_in: vec![],
             hide: vec![],
+            show_with: vec![],
             quiet_in_full_screen: true,
             today: false,
             alert_with: vec![],

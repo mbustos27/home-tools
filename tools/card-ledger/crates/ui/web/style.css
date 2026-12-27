@@ -1,8 +1,8 @@
 /* card-ledger window. A sorting checklist: summary and pile tiles on top, then one filterable list.
    No outside fonts: system faces only. */
 :root {
-  --bg: #f4f5f7; --surface: #ffffff; --ink: #18202e; --muted: #576071; --line: #d9dee6;
-  --accent: #b8860b; --accent-bg: #fdf3d8; --accent-ink: #5a4100; --focus: #2b5fb4;
+  --bg: #efecf9; --surface: #fcfbff; --ink: #1f1732; --muted: #4f4866; --line: #d7d3e6;
+  --accent: #6a37bf; --accent-bg: #dcd5f9; --accent-ink: #4b2888; --focus: #6a37bf;
   --warn: #a4361f; --warn-bg: #fbe9e4;
   --flag: #7a3fb0; --flag-bg: #f2e9fa;
   --good: #1f7a4d; --good-bg: #e3f4ea;
@@ -18,8 +18,8 @@
 }
 @media (prefers-color-scheme: dark) {
   :root {
-    --bg: #10141b; --surface: #181e28; --ink: #e8ebf1; --muted: #a0a9b8; --line: #2b3342;
-    --accent: #f0c040; --accent-bg: #3a2f10; --accent-ink: #f6d778; --focus: #8fb4ff;
+    --bg: #0a0714; --surface: #1b1628; --ink: #f2f1f7; --muted: #c5c2d1; --line: #38324b;
+    --accent: #b296ff; --accent-bg: #392b5a; --accent-ink: #d4c9fb; --focus: #b296ff;
     --warn: #ff9a85; --warn-bg: #3a1f1a;
     --flag: #cfa6f5; --flag-bg: #2e2140;
     --good: #66d6a0; --good-bg: #16301f;

@@ -1,15 +1,15 @@
 /* resale-search window. Same look as shop-hub and tok-dupe. System fonts only; nothing loaded from outside this server. */
 
 :root {
-  --bg: #f6f5f1;
-  --surface: #ffffff;
-  --surface-2: #efede7;
-  --text: #1b1a17;
-  --muted: #5a5750;
-  --border: #dcd8cf;
-  --accent: #0a6b61;
+  --bg: #fbeae8;
+  --surface: #fffafa;
+  --surface-2: #f5dfdf;
+  --text: #2d0f16;
+  --muted: #6b4148;
+  --border: #ecd5d5;
+  --accent: #bc1e47;
   --accent-ink: #ffffff;
-  --accent-soft: #dcefeb;
+  --accent-soft: #f7cfd4;
   --ok: #1d6f33;
   --ok-soft: #e1f2e5;
   --warn: #7f5300;
@@ -18,7 +18,7 @@
   --bad-soft: #fbe3e0;
   --info: #1b5a9e;
   --info-soft: #e1ecf8;
-  --focus: #1b5a9e;
+  --focus: #bc1e47;
   --shadow: 0 1px 2px rgba(20, 18, 14, .06), 0 2px 8px rgba(20, 18, 14, .05);
   --radius: .75rem;
   color-scheme: light;
@@ -26,15 +26,15 @@
 
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme="light"]) {
-    --bg: #131312;
-    --surface: #1c1c1a;
-    --surface-2: #262522;
-    --text: #ecebe6;
-    --muted: #b2aea4;
-    --border: #3a3834;
-    --accent: #52c3b2;
-    --accent-ink: #0c1715;
-    --accent-soft: #17332f;
+    --bg: #170508;
+    --surface: #2a1217;
+    --surface-2: #3f2329;
+    --text: #f8eff0;
+    --muted: #d3bfc1;
+    --border: #4a2e35;
+    --accent: #f96985;
+    --accent-ink: #24060f;
+    --accent-soft: #54202e;
     --ok: #74cf8b;
     --ok-soft: #173020;
     --warn: #ebb65a;
@@ -43,22 +43,22 @@
     --bad-soft: #3d1a17;
     --info: #8fbcf2;
     --info-soft: #172739;
-    --focus: #8fbcf2;
+    --focus: #f96985;
     --shadow: 0 1px 2px rgba(0, 0, 0, .4);
     color-scheme: dark;
   }
 }
 
 :root[data-theme="dark"] {
-  --bg: #131312;
-  --surface: #1c1c1a;
-  --surface-2: #262522;
-  --text: #ecebe6;
-  --muted: #b2aea4;
-  --border: #3a3834;
-  --accent: #52c3b2;
-  --accent-ink: #0c1715;
-  --accent-soft: #17332f;
+  --bg: #170508;
+  --surface: #2a1217;
+  --surface-2: #3f2329;
+  --text: #f8eff0;
+  --muted: #d3bfc1;
+  --border: #4a2e35;
+  --accent: #f96985;
+  --accent-ink: #24060f;
+  --accent-soft: #54202e;
   --ok: #74cf8b;
   --ok-soft: #173020;
   --warn: #ebb65a;
@@ -67,7 +67,7 @@
   --bad-soft: #3d1a17;
   --info: #8fbcf2;
   --info-soft: #172739;
-  --focus: #8fbcf2;
+  --focus: #f96985;
   --shadow: 0 1px 2px rgba(0, 0, 0, .4);
   color-scheme: dark;
 }

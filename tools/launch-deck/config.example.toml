@@ -16,6 +16,10 @@ apps_in = []
 # Apps and games whose name contains one of these words are left out.
 hide = []
 
+# The program that shows a tool's page in a window of its own, run with two more words, the address and the tool's name.
+# Empty: pages open in the browser. Example: ["~/bin/show-page.exe"]
+show_with = []
+
 # Stay closed while a full-screen game or video is in front.
 quiet_in_full_screen = true
 

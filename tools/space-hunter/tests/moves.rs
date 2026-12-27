@@ -457,7 +457,7 @@ fn window_shows_moves_and_candidates_and_stop_ends_it() {
     let host = format!("127.0.0.1:{port}");
     let page = http(port, &format!("GET / HTTP/1.1\r\nHost: {host}\r\n\r\n"));
     assert!(page.starts_with("HTTP/1.1 200"), "{page}");
-    assert!(page.contains("<h1>space-hunter</h1>") && page.contains("Stop window"), "{page}");
+    assert!(page.contains("<h1>Space Hunter</h1>") && page.contains("Stop window"), "{page}");
     assert!(page.contains("space-hunter back 1") && page.contains("old copy waiting"), "{page}");
     assert!(
         page.contains("Rust build output") && page.contains("space-hunter move &#39;"),

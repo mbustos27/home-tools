@@ -70,7 +70,7 @@ async function loadState() {
   STATE = await api("/api/state");
   document.body.classList.toggle("business", STATE.edition === "business");
   $("#edition").textContent = STATE.edition;
-  document.title = `buy-check · ${STATE.edition}`;
+  document.title = STATE.edition === "business" ? "Buy Check · business" : "Buy Check";
   $$(".business-only").forEach((n) => (n.hidden = STATE.edition !== "business"));
   fillSelect($("#f-category"), STATE.categories);
   fillSelect($("#f-connection"), STATE.ports);

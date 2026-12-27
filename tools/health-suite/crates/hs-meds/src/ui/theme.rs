@@ -24,11 +24,11 @@ pub fn palette(dark: bool) -> Palette {
             bad_bg: c(0x432024),
             warn: c(0xf0c36a),
             warn_bg: c(0x3d3216),
-            accent: c(0x8db4ee),
-            accent_ink: c(0x0f1620),
-            muted: c(0xa5afbd),
-            surface: c(0x1b212b),
-            line: c(0x2f3947),
+            accent: c(0xf96985),
+            accent_ink: c(0x24060f),
+            muted: c(0xd3bfc1),
+            surface: c(0x2a1217),
+            line: c(0x4a2e35),
         }
     } else {
         Palette {
@@ -36,11 +36,11 @@ pub fn palette(dark: bool) -> Palette {
             bad_bg: c(0xf6d9d9),
             warn: c(0x7a4f00),
             warn_bg: c(0xf7e8c2),
-            accent: c(0x1f3a5f),
+            accent: c(0xbc1e47),
             accent_ink: c(0xffffff),
-            muted: c(0x4a5666),
-            surface: c(0xfffefb),
-            line: c(0xd9d4c7),
+            muted: c(0x6b4148),
+            surface: c(0xfffafa),
+            line: c(0xecd5d5),
         }
     }
 }
@@ -85,6 +85,35 @@ pub fn install_fonts(ctx: &egui::Context) {
 
 /// Spacing and shape: a little roomier than egui's default, so rows are easy to hit.
 pub fn style(ctx: &egui::Context) {
+    // Background, cards, buttons, text, borders, edges, selection, accent: the same set the pages use.
+    let sets: [(egui::Theme, [u32; 8]); 2] = [
+        (egui::Theme::Light, [0xfbeae8, 0xfffafa, 0xf5dfdf, 0x2d0f16, 0xecd5d5, 0xa8606e, 0xf7cfd4, 0xbc1e47]),
+        (egui::Theme::Dark, [0x170508, 0x2a1217, 0x3f2329, 0xf8eff0, 0x4a2e35, 0xb06a7a, 0x54202e, 0xf96985]),
+    ];
+    for (theme, set) in sets {
+        let [bg, surface, button, text, border, edge, soft, accent] = set.map(|h| Color32::from_rgb((h >> 16) as u8, (h >> 8) as u8, h as u8));
+        ctx.style_mut_of(theme, |s| {
+            let v = &mut s.visuals;
+            v.panel_fill = bg;
+            v.window_fill = surface;
+            v.extreme_bg_color = surface;
+            v.faint_bg_color = surface;
+            v.hyperlink_color = accent;
+            v.selection.bg_fill = soft;
+            v.selection.stroke.color = text;
+            v.widgets.noninteractive.bg_stroke.color = border;
+            for w in [&mut v.widgets.inactive, &mut v.widgets.hovered, &mut v.widgets.active, &mut v.widgets.open] {
+                w.weak_bg_fill = button;
+                w.bg_fill = button;
+                w.bg_stroke = egui::Stroke::new(1.0_f32, border);
+            }
+            v.widgets.hovered.bg_stroke.color = edge;
+            v.widgets.active.bg_stroke.color = accent;
+            for w in [&mut v.widgets.noninteractive, &mut v.widgets.inactive, &mut v.widgets.hovered, &mut v.widgets.active, &mut v.widgets.open] {
+                w.fg_stroke.color = text;
+            }
+        });
+    }
     ctx.style_mut(|s| {
         s.spacing.item_spacing = egui::vec2(8.0, 6.0);
         s.spacing.button_padding = egui::vec2(10.0, 6.0);

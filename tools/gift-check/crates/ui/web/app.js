@@ -497,7 +497,7 @@ function renderStores() {
   for (const s of STATE.stores) {
     const action = s.source === "shopify"
       ? el("button", { type: "button", class: "primary small", disabled: STATE.fetch.running, onclick: () => startFetch(s) }, `Fetch ${s.name} now`)
-      : el("a", { class: "button primary small", href: "/bridge", target: "_blank" }, "Capture in the browser");
+      : el("a", { class: "button primary small", href: "/bridge", target: "_blank", "data-browser": "" }, "Capture in the browser");
     list.append(el("li", {},
       el("div", {}, el("strong", {}, s.name), " ", webLink(`${s.origin}/`, s.origin.replace("https://", "")),
         el("div", { class: "meta" }, `${s.source === "shopify" ? "Shopify fetch" : "browser capture"} · ${s.products} products${s.on_sale ? `, ${s.on_sale} on sale` : ""}${s.discontinued ? `, ${s.discontinued} not in the latest capture` : ""} · last ${ageOf(s.last_capture)}`)),

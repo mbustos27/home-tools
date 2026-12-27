@@ -135,11 +135,11 @@ fn main() {
     });
     let cfg = Config { root, shelves: Some(shelves), titles };
     let options = eframe::NativeOptions {
-        viewport: egui::ViewportBuilder::default().with_title("Offline library").with_inner_size(size).with_min_inner_size([760.0, 520.0]),
+        viewport: egui::ViewportBuilder::default().with_title("Library").with_inner_size(size).with_min_inner_size([760.0, 520.0]),
         ..Default::default()
     };
     let result = eframe::run_native(
-        "Offline library",
+        "Library",
         options,
         Box::new(move |cc| {
             if let Some(t) = theme {

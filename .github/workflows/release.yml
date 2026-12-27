@@ -97,14 +97,15 @@ jobs:
           cargo build --release --locked
           if ($LASTEXITCODE -ne 0) { exit 1 }
           Copy-Item target/release/home-tools.exe dist -Force
+          cargo build --release --locked --manifest-path setup/Cargo.toml --target-dir target
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+          Copy-Item target/release/home-tools-setup.exe dist/home-tools-app.exe -Force
           Copy-Item README.md, LICENSE, CHANGELOG.md dist
           $missing = ./dist/home-tools.exe list | Select-String 'not in this folder'
           if ($missing) { Write-Error "missing: $missing"; exit 1 }
           Rename-Item dist $name
           Compress-Archive -Path $name -DestinationPath "$name.zip"
           # The installer is a small program with the same zip behind it. Its name has no version, so a link to it stays the same.
-          cargo build --release --locked --manifest-path setup/Cargo.toml --target-dir target
-          if ($LASTEXITCODE -ne 0) { exit 1 }
           $setup = Start-Process target/release/home-tools-setup.exe -ArgumentList pack, "$name.zip", home-tools-setup.exe -Wait -PassThru
           if ($setup.ExitCode -ne 0) { exit 1 }
           # Installs and removes once, in a folder of its own.
@@ -113,6 +114,8 @@ jobs:
           $missing = & "$try/Home Tools/home-tools.exe" list | Select-String 'not in this folder'
           if ($in.ExitCode -ne 0 -or $missing) { Write-Error "installing failed: $missing"; exit 1 }
           $out = Start-Process "$try/Home Tools/home-tools-app.exe" -ArgumentList uninstall, --quiet -Wait -PassThru
+          # This folder is on another drive than the temporary folder, so the last program goes a moment later.
+          for ($i = 0; $i -lt 40 -and (Test-Path "$try/Home Tools"); $i++) { Start-Sleep -Milliseconds 500 }
           if ($out.ExitCode -ne 0 -or (Test-Path "$try/Home Tools")) { Write-Error 'removing failed'; exit 1 }
           # A small installer for each tool: Budget is budget-setup.exe.
           $tools = python -c "import tomllib; [print(t['folder'], t['name'].lower().replace(' ', '-')) for t in tomllib.load(open('tools.toml', 'rb'))['tool']]"
