@@ -1,6 +1,6 @@
 # broadcast
 
-Dated notes that every Claude Code project on this PC reads. Claude Code loads the user-level `CLAUDE.md` (`%USERPROFILE%\.claude\CLAUDE.md`) at the start of every session in every folder, so a note written there reaches all projects at once. `broadcast` keeps its notes in one marked block of that file and never touches anything outside the block.
+Write an instruction once, and every Claude Code project on this PC reads it. Claude Code is Anthropic's coding assistant. Claude Code loads the user-level `CLAUDE.md` (`%USERPROFILE%\.claude\CLAUDE.md`) at the start of every session in every folder, so a note written there reaches all projects at once. `broadcast` keeps its notes in one marked block of that file and never touches anything outside the block.
 
 ```
 broadcast                                   # list the notes

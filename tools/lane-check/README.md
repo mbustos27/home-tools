@@ -2,7 +2,7 @@
 
 League of Legends and Deadlock in one small window.
 
-A small local companion for two games. For League of Legends: rune pages
+A small window that sits next to the game. For League of Legends: rune pages
 and summoner spells in champion select, scouting of both teams in game,
 and player lookup. For Deadlock: a hero tier list, hero pages, your
 profile and player search.
@@ -14,7 +14,7 @@ game to start. The window opens by itself when the League client or
 Deadlock starts. Double-click the program again to bring it back; the
 Quit button stops lane-check.
 
-## What it does (0.5.0)
+## What it does
 
 ### League of Legends
 
@@ -48,9 +48,6 @@ Quit button stops lane-check.
 - Numbers come from the free community API at api.deadlock-api.com,
   cached for an hour. Deadlock has no local API, so builds cannot be put
   into the game and there is no live scouting.
-
-Plans, data sources and the rules it keeps: PLAN.md and
-PLAN-DEADLOCK.md.
 
 Tried for real (2026-12-25). League, against a live client: connection,
 player lookup, the rune page and summoner spell write on lock-in, and

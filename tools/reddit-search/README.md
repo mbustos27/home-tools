@@ -1,6 +1,6 @@
 # reddit-search (`rdt`)
 
-A local command-line tool that turns Reddit thread URLs into compact, citable text for a research agent, and keeps what it fetched in a searchable local cache.
+Turns a link to a Reddit thread into clean text you can quote, with the author, date and score of each comment, and keeps it on your PC so you can search it later. Threads are added with commands; `rdt ui` opens a window to read and search what is saved. It also works as a tool for a research agent.
 
 Reddit closed its own API to new users (see [docs/REPORT.md](docs/REPORT.md)), so `rdt` never contacts Reddit. Threads come from the Arctic Shift archive, a volunteer service with no guarantees. If it is unreachable the tool says so and serves what the cache has.
 
@@ -31,10 +31,6 @@ rdt doctor                                    # offline self-check
 ```
 
 Add `--wait` to any command to sit out a rate limit of up to 90 seconds and try once more, instead of stopping. A search waits within its own time instead: `--max-time` seconds in all (default 300), and prints what it found when that runs out. Add `--json` to `thread`, `resolve`, `subs`, `search` and `local` for machine-readable output.
-
-## The agent
-
-`reddit-scout` is a research agent that does all of the above on its own: it searches the web, reads up to four threads with `rdt`, and returns an answer with checked citations. Its definition is installed at `%USERPROFILE%\.claude\agents\reddit-scout.md`; docs/agents/reddit-scout.md is a copy kept with the code. Ask for it by name, or ask "what does Reddit say about ...".
 
 ## The window
 

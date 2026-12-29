@@ -1,6 +1,6 @@
 # Drive Flipper
 
-Certify a used SSD or HDD so it can be resold with proof. It reads the drive's SMART health, reads every byte of the surface (read-only), wipes it with a verified overwrite, and writes a certificate as JSON plus a printable HTML card, tied together by a SHA-256 hash. A small read-only window lists every drive tested.
+Tests and wipes a used SSD or hard drive and makes a certificate, so a buyer can see that it works and is empty. It reads the drive's own health data (SMART), reads every byte of the surface (read-only), wipes it with a verified overwrite, and writes a certificate as JSON plus a printable HTML card, tied together by a SHA-256 hash. A small read-only window lists every drive tested.
 
 Local tool, Windows, Rust (GNU toolchain). Nothing is uploaded anywhere.
 
@@ -10,10 +10,9 @@ These are the rules the wipe follows. Each one has a test (`src/safety.rs`, `tes
 
 1. **Never the system or boot disk.** Windows' `IsSystem` / `IsBoot` flags; a disk whose flags are missing counts as system.
 2. **Never a disk with a BitLocker volume.** Any volume on the disk that is not `FullyDecrypted` (encrypted, encrypting, decrypting, unknown) is a refusal. If BitLocker cannot be checked (not an admin terminal), the wipe refuses. A BitLocker volume that cannot be placed on any disk blocks every wipe. A disk Windows keeps **offline or read-only** (often a clone whose disk signature collides) is refused, because its volumes and BitLocker state cannot be seen.
-3. **Never a protected drive.** The protect list is checked by the serial the drive reports through SMART (never the drive letter, never the dock's adapter serial, which is the same for every bay). Both sources are checked every time:
+3. **Never a protected drive.** The protect list is checked by the serial the drive reports through SMART (never the drive letter, never the dock's adapter serial, which is the same for every bay). Both lists are checked every time:
    - `protect.txt` in the records folder (`serial <SERIAL>` / `model <MODEL>` lines; a typo is an error, not a skipped line),
    - the live drive list at `~/.jbod-suite/DEVICES.md` (every row with a serial; a row marked Failing with no serial protects its model),
-   - built in: **Example SSD 1TB** (the failing drive; never reconnect it).
    If the protect list cannot be read, the wipe refuses.
 4. **Never a drive whose identity is unclear:** no SMART serial, the same serial on two attached disks, Windows' facts missing, or the serial you typed is not what the disk reports.
 5. **Never the disk this program or its records are on.**

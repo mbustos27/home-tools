@@ -11,7 +11,7 @@ use std::process::ExitCode;
     name = "broadcast",
     version,
     about = "Dated notes for every Claude Code project, kept in one marked block of the shared CLAUDE.md",
-    after_help = "With no command, lists the notes.\n\nFile: --file, else BROADCAST_FILE, else %USERPROFILE%\\.claude\\CLAUDE.md.\nWith --to <project>, the notes go into <folder>\\CLAUDE.md of every folder that project lists in the hub registry:\n--hub, else BROADCAST_HUB, else %USERPROFILE%\\Dev\\hub\\hub.toml.\nExit codes: 0 ok, 2 bad usage, 3 no such note, 6 file unreadable, unwritable or damaged (with --to: in any folder)."
+    after_help = "With no command, lists the notes.\n\nFile: --file, else BROADCAST_FILE, else %USERPROFILE%\\.claude\\CLAUDE.md.\nWith --to <project>, the notes go into <folder>\\CLAUDE.md of every folder that project lists in the hub registry:\n--hub, else BROADCAST_HUB, else %USERPROFILE%\\.broadcast\\hub.toml.\nExit codes: 0 ok, 2 bad usage, 3 no such note, 6 file unreadable, unwritable or damaged (with --to: in any folder)."
 )]
 struct Cli {
     /// The user-level CLAUDE.md to manage

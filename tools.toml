@@ -5,14 +5,14 @@
 name = "Launch Deck"
 folder = "launch-deck"
 group = "everyday"
-about = "Alt+Space opens a search box over your tools, apps, games and folders."
+about = "Press Alt+Space and type a few letters to open any app, game or folder."
 programs = ["launch-deck"]
 
 [[tool]]
 name = "Budget"
 folder = "budget-peek"
 group = "everyday"
-about = "What is left this week, what was spent, and who owes you."
+about = "What you can still spend this week, and who owes you money."
 programs = ["peek"]
 extra = ["tools"]
 leave_out = ["tools/moves.mjs", "tools/stores.py", "tools/upload.mjs"]
@@ -26,7 +26,7 @@ today = ["peek.exe", "today", "--json"]
 name = "Shop Hub"
 folder = "shop-hub"
 group = "everyday"
-about = "Packages, prices, deadlines, and checks before you buy."
+about = "Packages, price drops, return deadlines, and checks before you buy."
 programs = ["shop"]
 leave_out = ["docs/DESIGN.md"]
 [tool.launcher]
@@ -36,7 +36,7 @@ words = "orders tracking returns deadlines gear gifts thrift resale tiktok"
 today = ["shop.exe", "today", "--json"]
 [[tool.also]]
 name = "Email deadlines"
-about = "Returns, trials, renewals and bills from email."
+about = "Return windows, free trials, renewals and bills, from your email."
 [tool.also.launcher]
 today = ["shop.exe", "inbox", "today", "--json"]
 
@@ -44,7 +44,7 @@ today = ["shop.exe", "inbox", "today", "--json"]
 name = "Medication Reminders"
 folder = "health-suite"
 group = "everyday"
-about = "Dose reminders, refills and appointments, kept on the PC."
+about = "Reminds you when a dose is due and counts what is left."
 programs = ["hs-meds", "meds", "hs"]
 [tool.launcher]
 run = ["hs-meds.exe"]
@@ -57,7 +57,7 @@ name = "Game Night"
 folder = "game-night"
 source = "game-night-rs"
 group = "games"
-about = "Picks what to play tonight and remembers how it went."
+about = "Picks what to play tonight, so the evening is not spent choosing."
 programs = ["gamenight"]
 leave_out = ["packaging"]
 [tool.launcher]
@@ -70,7 +70,7 @@ words = "coop couch picker"
 name = "Lane Check"
 folder = "lane-check"
 group = "games"
-about = "League of Legends and Deadlock companion in one small window."
+about = "Runes, player ranks and hero stats for League of Legends and Deadlock."
 programs = ["lane-check"]
 [tool.launcher]
 run = ["lane-check.exe", "ui", "--no-open"]
@@ -82,7 +82,7 @@ words = "lol league deadlock runes"
 name = "Museum Wing"
 folder = "museum-wing"
 group = "games"
-about = "A pixel-art museum of your games, books and drives, for the TV."
+about = "Walk through your game collection as a pixel-art museum on your TV."
 programs = ["museum-wing"]
 [tool.launcher]
 run = ["museum-wing.exe"]
@@ -93,7 +93,7 @@ name = "Card Ledger"
 folder = "card-ledger"
 source = "card-ledger-public"
 group = "games"
-about = "Pokémon card prices by real condition, from a Collectr CSV export."
+about = "What your Pokémon cards are worth in the condition they are really in."
 programs = ["card-ledger"]
 [tool.launcher]
 run = ["card-ledger.exe", "ui", "--no-open"]
@@ -105,7 +105,7 @@ name = "Library"
 folder = "library"
 source = "library-rs"
 group = "drives"
-about = "Keeps records for an offline library: source, rights and checksums."
+about = "Offline Wikipedia, books and guides, with a check that no file was damaged."
 programs = ["library", "library-app"]
 [tool.launcher]
 run = ["library-app.exe"]
@@ -116,7 +116,7 @@ name = "Drives"
 folder = "jbod"
 source = "jbod-suite-rs"
 group = "drives"
-about = "Every drive's health, space and storage errors in one place."
+about = "Which of your drives needs attention, and why."
 programs = ["jbod"]
 leave_out = ["crew3d", "tools", "docs/MIGRATION.md", "docs/PHASE0.md"]
 [tool.launcher]
@@ -128,7 +128,7 @@ words = "disk smart dock"
 name = "Space Hunter"
 folder = "space-hunter"
 group = "drives"
-about = "What fills a drive, a ranked plan to free space, and moving caches elsewhere."
+about = "Shows what is filling a drive and how to get the space back."
 programs = ["space-hunter"]
 [tool.launcher]
 run = ["space-hunter.exe", "ui", "C:", "--no-open"]
@@ -140,7 +140,7 @@ words = "disk space storage clean cache junction"
 name = "Drive Flipper"
 folder = "drive-flipper"
 group = "drives"
-about = "Tests, wipes and certifies a used drive for resale."
+about = "Tests and wipes a used drive, then makes a certificate for the buyer."
 programs = ["drive-flipper"]
 [tool.launcher]
 run = ["drive-flipper.exe", "ui"]
@@ -151,7 +151,7 @@ words = "ssd hdd resale certificate"
 name = "Reddit Search"
 folder = "reddit-search"
 group = "claude"
-about = "Reddit threads as text you can cite, with a searchable cache."
+about = "Saves Reddit threads as clean text you can search and quote."
 programs = ["rdt"]
 [tool.launcher]
 run = ["rdt.exe", "ui", "--no-open"]
@@ -162,7 +162,7 @@ words = "rdt posts"
 name = "Broadcast"
 folder = "broadcast"
 group = "claude"
-about = "Notes for every Claude Code project, a check for secrets, and usage limits."
+about = "One note that every Claude Code project reads, and a check for leaked secrets."
 programs = ["broadcast"]
 [tool.launcher]
 run = ["broadcast.exe", "ui", "--no-open"]

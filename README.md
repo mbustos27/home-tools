@@ -4,113 +4,124 @@
 
 # Home Tools
 
-**14 small tools for a Windows PC, in one download.**<br>Budgeting, shopping, game nights, drive care and reminders.<br>No account. Your data stays on your computer.
+**14 small tools for a Windows PC, free and without an account.**<br>See what you can spend this week. Track your packages. Pick tonight's game.<br>Find out what is filling your drive. Install all of them, or only the one you want.
 
 <a href="../../releases/latest/download/home-tools-setup.exe"><img alt="Download for Windows" src="docs/images/download.svg"></a>
 
-[Find a tool](#find-a-tool) · [Start](#start) · [Build it yourself](#build-it-yourself)
+<sub>Windows 10 and 11 · [See every tool](#find-a-tool) · [How to install](#install)</sub>
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/images/home-dark.webp">
   <img alt="Budget in front, with 490 dollars left this week, and Drives behind it" src="docs/images/home-light.webp" width="760">
 </picture>
 
-<sub>Everything in these pictures is made up.</sub>
+<sub>Budget and Drives. Everything in the pictures on this page is made up.</sub>
 
 </div>
 
-## Start
+## Why these
 
-1. [Download the installer](../../releases/latest/download/home-tools-setup.exe) and open it.
-2. Pick **Everything** or a profile (**Every day**, **Games**, **Drives**, **Claude and research**), then choose **Install**.
-   **Choose tools** picks them one by one, or another folder.
-3. Open Launch Deck, press **Alt+Space** and type a tool's name.
-
-**Want only one?** Each tool below has its own small installer, 3 to 11 MB. Install another later and it joins the first.
-
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/images/setup-dark.webp">
-  <img alt="The installer: the start screen with its profiles, and the house lighting up tile by tile while the tools install" src="docs/images/setup-light.webp">
-</picture>
-
-It installs for you only, without administrator rights, and puts each tool in the Start menu. A newer installer updates the tools and
-keeps your data and settings. Every tool opens in its own window, and its page can only be reached from this computer. Commands that move or wipe
-something show a preview until you confirm.
-
-<details>
-<summary>Windows warnings, no installer, and removing it</summary>
-
-- **Windows may warn** the first time, because the programs are not signed. Each release lists checksums in `SHA256SUMS.txt`, and
-  `gh attestation verify home-tools-setup.exe --repo mbustos27/home-tools` shows that GitHub built the file from this source.
-- **Without installing:** [download the zip](../../releases/latest), unpack it and run `.\home-tools.exe start` in that folder. Each
-  program also works without the others.
-- **Launch Deck settings you already have** are left as they are. `home-tools config` prints the blocks to add. Settings written by
-  0.3.0 name programs that are now part of another tool, so replace their `[[tool]]` blocks with the printed ones.
-- **Remove it** in Windows Settings, under Installed apps: all the tools, or the ones you choose. What you saved in the tools stays where it is.
-- **From a script:** `home-tools-setup.exe --quiet`, with `--dir`, `--profile games`, `--tools budget-peek,shop-hub`, `--no-startup`, `--no-start-menu`
-  or `--desktop`.
-
-</details>
+- **Your data stays on your PC.** There is no account and no ads. A tool goes online only to look something up, such as a price or a player's rank, or for an extra you turn on yourself.
+- **Take only what you want.** Every tool has its own window and works without the others.
+- **Nothing is deleted or wiped by surprise.** You see what would happen first, and it waits for your yes.
+- **Open source.** All the code is on this page, and GitHub builds the downloads from it.
 
 ## Find a tool
 
-| Question | Tool |
+| If you ask yourself | Use |
 | --- | --- |
-| Where did I put that? | [Launch&nbsp;Deck](#launch-deck) |
-| What can I spend this week? | [Budget](#budget) |
-| Who owes me money? | [Budget](#budget) |
-| What is coming, and what can still go back? | [Shop&nbsp;Hub](#shop-hub) |
-| Will it fit, and what does it really cost? | [Shop&nbsp;Hub](#shop-hub) |
-| Did I take it? | [Medication&nbsp;Reminders](#medication-reminders) |
-| What are we playing tonight? | [Game&nbsp;Night](#game-night) |
-| Which runes, and who am I up against? | [Lane&nbsp;Check](#lane-check) |
-| How do I show off my collection? | [Museum&nbsp;Wing](#museum-wing) |
-| What is this card worth? | [Card&nbsp;Ledger](#card-ledger) |
-| Are my offline books still intact? | [Library](#library) |
-| Is a drive failing? | [Drives](#drives) |
-| What is filling this drive? | [Space&nbsp;Hunter](#space-hunter) |
-| Is this drive ready to sell? | [Drive&nbsp;Flipper](#drive-flipper) |
-| What do people say about it? | [Reddit&nbsp;Search](#reddit-search) |
-| Is this project safe to publish? | [Broadcast](#broadcast) |
+| What can I still spend this week? Who owes me money? | [Budget](#budget) |
+| Where is my package, and can I still return it? | [Shop&nbsp;Hub](#shop-hub) |
+| Did I take my medication? | [Medication&nbsp;Reminders](#medication-reminders) |
+| How do I open anything without hunting for its icon? | [Launch&nbsp;Deck](#launch-deck) |
+| What should we play tonight? | [Game&nbsp;Night](#game-night) |
+| Which runes do I use, and who am I up against? | [Lane&nbsp;Check](#lane-check) |
+| How do I show my game collection on the TV? | [Museum&nbsp;Wing](#museum-wing) |
+| What are my Pokémon cards worth? | [Card&nbsp;Ledger](#card-ledger) |
+| What is filling up my drive? | [Space&nbsp;Hunter](#space-hunter) |
+| Is one of my drives failing? | [Drives](#drives) |
+| How do I sell a used drive safely? | [Drive&nbsp;Flipper](#drive-flipper) |
+| How do I read Wikipedia without internet? | [Library](#library) |
+| What do people on Reddit say about it? | [Reddit&nbsp;Search](#reddit-search) |
+| Is my project safe to publish? | [Broadcast](#broadcast) |
+
+## Install
+
+1. [Download the installer](../../releases/latest/download/home-tools-setup.exe) and open it. Windows may say it does not know the publisher, because
+   the programs are not signed. **More info**, then **Run anyway**, opens it.
+2. Choose **Everything**, or a set: **Every day**, **Games**, **Drives**, or **Claude and research**. **Choose tools** lets you pick them one by one.
+3. Open a tool from the Start menu. If you installed Launch Deck, open it once; after that, **Alt+Space** finds the rest.
+
+**Want only one?** Use the install link under that tool. Each is 3 to 11 MB, and you can add others later.
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/setup-dark.webp">
+  <img alt="The installer: the start screen with its sets of tools, and the house lighting up tile by tile while they install" src="docs/images/setup-light.webp">
+</picture>
+
+It needs no administrator rights. A newer installer updates the tools and keeps your data and settings.
+
+<details>
+<summary>Removing it, checking the download, using it without installing</summary>
+
+- **Remove it** in Windows Settings, under Installed apps: all the tools, or the ones you choose. What you saved in them stays on the PC.
+- **Check the download:** each release lists checksums in `SHA256SUMS.txt`, and
+  `gh attestation verify home-tools-setup.exe --repo mbustos27/home-tools` shows that GitHub built the file from this code.
+- **Without installing:** [download the zip](../../releases/latest), unpack it and run `.\home-tools.exe start` in that folder.
+- **If you already use Launch Deck,** its settings are left as they are. `home-tools config` prints the lines that add these tools. Settings
+  written by version 0.3.0 name programs that are now part of another tool, so replace their `[[tool]]` blocks with the printed ones.
+- **From a script:** `home-tools-setup.exe --quiet`, with `--dir`, `--profile games`, `--tools budget-peek,shop-hub`, `--no-startup`,
+  `--no-start-menu` or `--desktop`.
+
+</details>
 
 ## Every day
 
 ### [Launch Deck](tools/launch-deck)
 
-**Alt+Space opens a search box over your tools, apps, games and folders.** Lists the tools you name in its settings, every Start menu app, Steam and Epic games, and your project folders. It shows which tools are running, starts and stops them, and can list what is due today. It opens no port.
+**Press Alt+Space and type a few letters to open any app, game or folder.** Windows search mixes in web results, and pinned icons run out of room. This box finds only what is on your PC: installed apps, Steam and Epic games, your project folders, and the other tools on this page. It also shows which of these tools are running, and can list what is due today.
 
-> **Use it when** you have more programs and folders than you want pinned, and would rather type three letters.
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/launch-deck-dark.webp">
+  <img alt="Launch Deck: a search box over a list of tools, some of them running, with what is due today" src="docs/images/launch-deck-light.webp" width="560">
+</picture>
 
-**[Install Launch Deck](../../releases/latest/download/launch-deck-setup.exe)**
+- **Good for you if** you have more apps and games than you want icons for.
+- **Needs** nothing else.
+
+**[Install Launch Deck](../../releases/latest/download/launch-deck-setup.exe)** · [Details](tools/launch-deck)
 
 ### [Budget](tools/budget-peek)
 
-**What is left this week, what was spent, and who owes you.** Works out what is left this week after bills and savings, shows what was spent and on what, and lists the bills that come before the next paycheck. Type a price into “If I buy this” to see what it leaves. It reads the file your bank lets you download, so it needs no bank sign-in.
+**What you can still spend this week, and who owes you money.** One number: what is left this week after bills and savings. Below it are what you spent and on what, and the bills due before your next paycheck. Type a price into “If I buy this” to see what would be left.
 
-- **Who owes you** is a page of its own, opened from the top of the budget. It keeps a list of what people owe you and matches it with the Zelle, Venmo, Cash App, PayPal and Apple Cash payments that came in.
-- **Optional: automatic updates with SimpleFIN.** [SimpleFIN Bridge](https://beta-bridge.simplefin.org) is a separate paid service that connects to your banks, read-only. It listed $1.50 a month or $15 a year, plus tax, in December 2026. It needs a SimpleFIN account and [Node.js](https://nodejs.org); the script is in the zip: `node budget-peek-tools/simplefin.mjs setup`. [Setup steps](tools/budget-peek/docs/BANKS.md#paid-simplefin-bridge-for-automatic-updates).
+- **Your bank password stays with you.** It reads the file your bank lets you download: Chase, Bank of America, Wells Fargo, Capital One, Discover, or the OFX, QFX or QBO file of any other bank.
+- **Who owes you** is a page of its own. It lists what friends owe you and matches it with the Zelle, Venmo, Cash App, PayPal and Apple Cash payments that came in.
+- **Automatic updates are optional.** [SimpleFIN Bridge](https://beta-bridge.simplefin.org), a separate paid service, can read your bank for you. It listed $1.50 a month or $15 a year, plus tax, in December 2026. It also needs [Node.js](https://nodejs.org) and the script in the zip: `node budget-peek-tools/simplefin.mjs setup`. [Setup steps](tools/budget-peek/docs/BANKS.md#paid-simplefin-bridge-for-automatic-updates).
 
-> **Use it when** you want one number before buying something, without giving an app your bank password.
-
-**[Install Budget](../../releases/latest/download/budget-setup.exe)**
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/budget-dark.webp">
+  <img alt="Budget: 490 dollars left this week, with balances and the bills coming up" src="docs/images/budget-light.webp" width="680">
+</picture>
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/images/payback-dark.webp">
   <img alt="Who owes you: two people owe 153.60 dollars, and two payments wait for one click" src="docs/images/payback-light.webp" width="680">
 </picture>
 
+- **Good for you if** you want to know whether you can afford something before you buy it.
+- **Needs** your pay, your bills, and a file from your bank. It opens with made-up numbers, so you can look around first.
+
+**[Install Budget](../../releases/latest/download/budget-setup.exe)** · [Details](tools/budget-peek)
+
 ### [Shop Hub](tools/shop-hub)
 
-**Packages, prices, deadlines, and checks before you buy.** Follows packages by tracking number, watches product pages for a target price, and ranks the same item across stores by its real total with shipping and codes. It never signs in to a store and never buys.
+**Packages, price drops, return deadlines, and checks before you buy.** Everything around an order in one list: where the package is, how long you can still return it, and whether another store sells it for less. Prices are compared by the real total, with shipping and codes. It never signs in to a store and never buys anything.
 
-- **Deadlines:** return windows from your orders, plus trials, renewals and bills from email. It has no access to your mail: an assistant that can read mail hands it the rows.
-- **Will it fit my gear?** opens Buy Check. You list your gear once. Then paste a listing, and it says which cable, bracket, adapter or port is missing and what the whole thing costs with those added.
-- **Gift planner** opens Gift Check. It searches whole store catalogs and builds a gift inside a budget, with the store's own size and fit rules checked.
-- **Secondhand and dupes** opens Resale Search. It makes one search across Depop, Grailed, Poshmark, Mercari, Vinted and eBay, and turns a TikTok caption or screenshot into AliExpress and Temu searches.
-
-> **Use it when** you are about to order something, or have orders from several stores and want one list of what is coming and what can still go back.
-
-**[Install Shop Hub](../../releases/latest/download/shop-hub-setup.exe)**
+- **Price alerts.** Save a product page and set a target price. It tells you when the price drops or the item is back in stock.
+- **Will it fit my gear?** List your gear once, then paste a listing. It says which cable, bracket, adapter or port is missing, and what the whole thing costs with those added.
+- **Gift planner.** Builds a gift from a store's catalog within your budget, and checks sizes and what fits together.
+- **Secondhand and dupes.** One search across Depop, Grailed, Poshmark, Mercari, Vinted and eBay. It also turns a TikTok caption or screenshot into AliExpress and Temu searches.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/images/shop-hub-dark.webp">
@@ -122,119 +133,169 @@ something show a preview until you confirm.
   <img alt="Buy Check: a drive enclosure needs two brackets and a power adapter" src="docs/images/buy-check-light.webp" width="680">
 </picture>
 
+- **Good for you if** you order from several stores and lose track of what is coming and what can still go back.
+- **Needs** the tracking numbers or product pages you give it. It cannot read your email. To fill in orders and deadlines from email, an assistant such as Claude has to read the mail and pass them on. Live package status and eBay prices need your own keys for those services.
+
+**[Install Shop Hub](../../releases/latest/download/shop-hub-setup.exe)** · [Details](tools/shop-hub)
+
 ### [Medication Reminders](tools/health-suite)
 
-**Dose reminders, refills and appointments, kept on the PC.** A window and a tray icon show when each dose is due, with Taken, Snooze and Skip on the notification. It counts what is left, says when to refill, and keeps appointments. No account, and nothing leaves the PC. It is a reminder, not medical advice.
-
-> **Use it when** you take something on a schedule and sit at a PC most of the day.
-
-**[Install Medication Reminders](../../releases/latest/download/medication-reminders-setup.exe)**
+**Reminds you when a dose is due and counts what is left.** A Windows notification appears when a dose is due and stays until you press Taken, Snooze or Skip. The list shows the next dose of each medication, how many are left and when to refill, plus your appointments. Names and doses are stored encrypted on your PC. It is a reminder, not medical advice.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/images/medications-dark.webp">
   <img alt="Medications: three made-up medications and their next doses" src="docs/images/medications-light.webp" width="480">
 </picture>
 
+- **Good for you if** you take something on a schedule and are at your PC most of the day.
+- **Needs** nothing else. Reminders show while the PC is on.
+
+**[Install Medication Reminders](../../releases/latest/download/medication-reminders-setup.exe)** · [Details](tools/health-suite)
+
 ## Games
 
 ### [Game Night](tools/game-night)
 
-**Picks what to play tonight and remembers how it went.** Brings in your Steam library and game folders, asks who is playing, and picks one game with the reason. Everyone's likes and vetoes count, turns go round, and a controller works from the sofa.
+**Picks what to play tonight, so the evening is not spent choosing.** Say who is playing, press one button, and it picks a game from the ones you own and says why. Everyone's likes and vetoes count, the choice goes round the group, and it remembers how each night went. A controller works from the sofa.
 
-> **Use it when** the evening is going to scrolling instead of playing.
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/game-night-dark.webp">
+  <img alt="Game Night suggests a made-up game, with buttons to play it, see another or skip it tonight" src="docs/images/game-night-light.webp" width="680">
+</picture>
 
-**[Install Game Night](../../releases/latest/download/game-night-setup.exe)**
+- **Good for you if** you own plenty of games and spend the evening scrolling through them.
+- **Needs** a few games. It finds Steam, Epic and GOG libraries by itself, and you can add others by hand.
+
+**[Install Game Night](../../releases/latest/download/game-night-setup.exe)** · [Details](tools/game-night)
 
 ### [Lane Check](tools/lane-check)
 
-**League of Legends and Deadlock companion in one small window.** League: rune pages and summoner spells on lock-in, both teams' ranks and records in game, and player lookup. Deadlock: a hero tier list, hero pages, your profile and player search.
+**Runes, player ranks and hero stats for League of Legends and Deadlock.** A small window next to the game.
 
-> **Use it when** you play either game and want this information without a heavy overlay app.
+- **League of Legends:** sets your rune page and summoner spells when you lock in a champion, and shows the rank and recent record of everyone in the match.
+- **Deadlock:** ranks the heroes by win rate, shows each hero's best items and matchups, and looks up players.
 
-**[Install Lane Check](../../releases/latest/download/lane-check-setup.exe)**
+<img alt="Lane Check: both teams of a League of Legends match with made-up players, their ranks and records" src="docs/images/lane-check.webp" width="680">
+
+- **Good for you if** you play either game and keep a browser open for builds and player stats.
+- **Needs** League of Legends or Deadlock on the same PC. Setting runes was tried in the real game; scouting has only been tried in the practice tool, not in a full 10-player match.
+
+**[Install Lane Check](../../releases/latest/download/lane-check-setup.exe)** · [Details](tools/lane-check)
 
 ### [Museum Wing](tools/museum-wing)
 
-**A pixel-art museum of your games, books and drives, for the TV.** A gallery you walk through with a controller. Your games hang on the walls, your books fill the shelves, and your PC and drives are exhibits. It only reads what other programs already keep.
+**Walk through your game collection as a pixel-art museum on your TV.** Each console has its own hall. Your games hang on the walls as framed box art, and you walk past them with a controller and start one from its frame. There is a library for your books and a room for your PC and its drives. It changes nothing in your collection.
 
-> **Use it when** you have a TV on the PC and want your collection to be a place, not a list.
+<img alt="Museum Wing: a skeleton in a top hat walks past fifteen framed, made-up games" src="docs/images/museum-wing.webp" width="680">
 
-**[Install Museum Wing](../../releases/latest/download/museum-wing-setup.exe)**
+- **Good for you if** you have a PC on the TV and want to stroll through your games instead of scrolling a list.
+- **Needs** games set up in [ES-DE](https://es-de.org), a free front end for emulators. Books come from Library, and the drives from Drives.
+
+**[Install Museum Wing](../../releases/latest/download/museum-wing-setup.exe)** · [Details](tools/museum-wing)
 
 ### [Card Ledger](tools/card-ledger)
 
-**Pokémon card prices by real condition, from a Collectr CSV export.** Every card starts as unchecked. Pick its real condition and its value follows, priced for the right printing. It flags likely scanner mistakes and says which pile each card belongs in: toploader, binder or box.
-
-> **Use it when** you are sorting a binder and a list that calls every card Near Mint is no help.
-
-**[Install Card Ledger](../../releases/latest/download/card-ledger-setup.exe)**
+**What your Pokémon cards are worth in the condition they are really in.** Collection apps list every card as Near Mint, which is rarely true. Here every card starts as unchecked. You pick its real condition and its value follows, for the right printing. It also flags likely scanning mistakes and says which cards belong in a toploader, a binder or the bulk box.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/images/card-ledger-dark.webp">
   <img alt="Card Ledger: what a small collection is worth, sorted into piles" src="docs/images/card-ledger-light.webp" width="680">
 </picture>
 
+- **Good for you if** you are selling, insuring or sorting a collection and need honest numbers.
+- **Needs** a CSV export from the Collectr app, which is part of its paid plan. Exact prices by condition need your own free JustTCG key; without one they are estimates.
+
+**[Install Card Ledger](../../releases/latest/download/card-ledger-setup.exe)** · [Details](tools/card-ledger)
+
 ## Drives and space
 
 ### [Library](tools/library)
 
-**Keeps records for an offline library: source, rights and checksums.** For each book, guide or offline Wikipedia file it records where it came from, why you may keep it, and a checksum, then checks later that nothing changed. The app also opens and searches offline Wikipedia files.
+**Offline Wikipedia, books and guides, with a check that no file was damaged.** Opens and searches Wikipedia and other reference works with no internet. For every file it keeps where it came from and why you may keep a copy, and it can check later that nothing on the drive was lost or damaged.
 
-> **Use it when** you keep reference material for when there is no internet and want to know it is still intact.
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/library-dark.webp">
+  <img alt="Library: a list of offline Wikipedia and reference files with their sizes" src="docs/images/library-light.webp" width="680">
+</picture>
 
-**[Install Library](../../releases/latest/download/library-setup.exe)**
+- **Good for you if** you keep reference material for trips, outages or a place without internet.
+- **Needs** files you download yourself, such as the free offline Wikipedia from [Kiwix](https://library.kiwix.org) (ZIM files). None are included. Adding files is done with commands.
+
+**[Install Library](../../releases/latest/download/library-setup.exe)** · [Details](tools/library)
 
 ### [Drives](tools/jbod)
 
-**Every drive's health, space and storage errors in one place.** Shows each drive's health, how full it is, what changed since the last reading and which drives dropped out, with the reason for every verdict. Read-only: it never formats, repairs or deletes.
-
-> **Use it when** you have several drives, above all in a USB dock, and something feels slow or went missing.
-
-**[Install Drives](../../releases/latest/download/drives-setup.exe)**
+**Which of your drives needs attention, and why.** Lists every drive in and around the PC with a plain verdict and the reason for it: how full it is, whether Windows logged errors, and whether it dropped out. It only looks: it never formats, repairs or deletes anything.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/images/drives-dark.webp">
   <img alt="Drives: one drive needs a look, with the reason" src="docs/images/drives-light.webp" width="680">
 </picture>
 
+- **Good for you if** you have several drives, above all in a USB dock, and one is slow or keeps disappearing.
+- **Needs** nothing for space, errors and dropouts. Health readings from inside the drive come from [a list you keep](tools/jbod#what-it-reads); without it, health shows as unknown.
+
+**[Install Drives](../../releases/latest/download/drives-setup.exe)** · [Details](tools/jbod)
+
 ### [Space Hunter](tools/space-hunter)
 
-**What fills a drive, a ranked plan to free space, and moving caches elsewhere.** Finds the folders worth acting on, such as caches, build output, old downloads and unfinished installs, says what happens if each is removed, and prints the command. It deletes nothing itself.
+**Shows what is filling a drive and how to get the space back.** Lists what can go, biggest first: old downloads, temporary files, caches, unfinished game installs. For each one it says what happens if you remove it and gives you the command. It deletes nothing itself.
 
-- **Moving caches:** it can move caches that programs rebuild to another drive and leave a link in their place, so the programs notice nothing. Every move is a preview until you say yes, and each can be undone.
+- **Moving instead of deleting.** It can move big caches to another drive and leave a link behind, so your programs keep working. You see the plan before anything moves, and each move can be undone.
 
-> **Use it when** a drive is nearly full, or your system drive is small and a second drive has room.
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/space-hunter-dark.webp">
+  <img alt="Space Hunter: a drive at 84 percent, and a plan that frees 92 GB" src="docs/images/space-hunter-light.webp" width="680">
+</picture>
 
-**[Install Space Hunter](../../releases/latest/download/space-hunter-setup.exe)**
+- **Good for you if** a drive is nearly full and you do not know what is safe to remove.
+- **Needs** nothing else.
+
+**[Install Space Hunter](../../releases/latest/download/space-hunter-setup.exe)** · [Details](tools/space-hunter)
 
 ### [Drive Flipper](tools/drive-flipper)
 
-**Tests, wipes and certifies a used drive for resale.** Reads the drive's health and every byte of its surface, wipes it with a checked overwrite, and prints a certificate for the buyer. It refuses the Windows drive and any drive you mark as protected. **A wipe cannot be undone.**
+**Tests and wipes a used drive, then makes a certificate for the buyer.** Reads the drive's own health data and every part of its surface, overwrites everything and checks the result, then makes a certificate with a grade that you can print. It refuses to wipe the drive Windows is on and any drive you mark as protected. **A wipe cannot be undone.**
 
-> **Use it when** you are selling or giving away a drive and want proof that it works and is empty.
+<img alt="A drive health certificate: grade A, health readings, surface test and wipe" src="docs/images/drive-flipper.webp" width="460">
 
-**[Install Drive Flipper](../../releases/latest/download/drive-flipper-setup.exe)**
+- **Good for you if** you are selling or giving away a drive, and the buyer wants proof that it works and is empty.
+- **Needs** the free [smartmontools](https://www.smartmontools.org). Testing and wiping are commands in an administrator terminal; the window shows the results. A full test takes hours.
+
+**[Install Drive Flipper](../../releases/latest/download/drive-flipper-setup.exe)** · [Details](tools/drive-flipper)
 
 ## Claude Code and research
 
 ### [Reddit Search](tools/reddit-search)
 
-**Reddit threads as text you can cite, with a searchable cache.** Turns a thread's link into clean text with the author, date and score of each comment, and keeps it in a local cache you can search. It reads a public archive and never contacts Reddit.
+**Saves Reddit threads as clean text you can search and quote.** Give it a thread's link and it saves the post and its best comments, each with author, date, score and link. Everything saved can be searched later, also offline. It reads a public archive, Arctic Shift, so you need no Reddit account.
 
-> **Use it when** you, or a research agent, want to quote what people said and link to it.
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/reddit-search-dark.webp">
+  <img alt="Reddit Search: a saved, made-up thread with its comments, dates and scores" src="docs/images/reddit-search-light.webp" width="680">
+</picture>
 
-**[Install Reddit Search](../../releases/latest/download/reddit-search-setup.exe)**
+- **Good for you if** you are researching a product or a problem and want to quote what people said, with links.
+- **Needs** links to threads, added with a command. The window searches what is saved. It also works as a tool for an AI assistant.
+
+**[Install Reddit Search](../../releases/latest/download/reddit-search-setup.exe)** · [Details](tools/reddit-search)
 
 ### [Broadcast](tools/broadcast)
 
-**Notes for every Claude Code project, a check for secrets, and usage limits.** Writes short dated notes into one marked block of Claude Code's user settings, so every project sees them at its next start. Notes can expire by themselves. Its window shows the project folders you list and which have unfinished work.
+**One note that every Claude Code project reads, and a check for leaked secrets.** For people who use Claude Code, Anthropic's coding assistant. Write an instruction once and every project on your PC reads it at its next start. A note can have an end date.
 
-- **Release check** looks for keys, tokens, email addresses, user folders and words you list, in the files and in the git history if asked. It shows only enough of each to recognize it.
-- **Usage limits** shows what the Limit Watchdog recorded. That program, `lw`, keeps background agents going across Claude Code's usage limits and stops cleanly at a weekly one.
+- **Release check.** Before you publish a project, it looks for passwords, keys, email addresses and folder names in the files, and in earlier versions if you ask.
+- **Usage limits.** Shows when Claude Code hit a usage limit. The included program `lw` helps background work continue afterward.
 
-> **Use it when** you keep telling each project the same thing, or are about to make a project public.
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/broadcast-dark.webp">
+  <img alt="Broadcast: the release check found a key, a password, an email address and a user folder" src="docs/images/broadcast-light.webp" width="680">
+</picture>
 
-**[Install Broadcast](../../releases/latest/download/broadcast-setup.exe)**
+- **Good for you if** you repeat the same instructions in every project, or are about to make a project public.
+- **Needs** [Claude Code](https://claude.com/claude-code). The release check works without it, on any project in git.
+
+**[Install Broadcast](../../releases/latest/download/broadcast-setup.exe)** · [Details](tools/broadcast)
 
 ## Settings, keys and program names
 

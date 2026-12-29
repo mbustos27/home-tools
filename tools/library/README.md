@@ -1,6 +1,6 @@
 # library-rs
 
-A record-keeper for an offline library: Wikipedia and other reference ZIMs, books, documents and guides, kept on a drive of your own and readable with no internet. It answers three questions about every item: **where did it come from, why may it be held, and are its bytes still what they were.**
+Keeps an offline library in order and lets you read it: Wikipedia and other reference works (ZIM files), books, documents and guides, on a drive of your own, with no internet. It answers three questions about every item: **where did it come from, why may it be held, and are its bytes still what they were.**
 
 Read-only unless a command says otherwise. Never elevates, never opens an existing content file for writing, uses the network only in `fetch --apply`, and starts a program only in `serve --run` (a local web server on 127.0.0.1). `ui` is the suite's own read-only window, also on 127.0.0.1 only.
 
