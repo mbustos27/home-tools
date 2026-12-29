@@ -198,6 +198,7 @@ fn view(w: &World, ledger: LedgerStatus, live: LiveStatus, copies: &[VerifiedCop
         dock: &dock(),
         list_days: 14.0,
         list_max: 100,
+        bad_lines: 0,
     })
 }
 
@@ -913,6 +914,61 @@ fn a_tie_stored_when_the_letter_meant_another_drive_does_not_stand_at_read_time(
     assert!(code_of(&v, Code::FailedWrites)[0].text.contains("confirmed"), "{}", code_of(&v, Code::FailedWrites)[0].text);
 }
 
+/// The drives of `pc()` with R and M swapped between the Media SSD and the Archive HDD.
+fn swapped_world(events: Vec<LedgerEvent>) -> World {
+    let mut drives = pc();
+    for d in drives.iter_mut() {
+        match d.name.as_str() {
+            "Media SSD" => d.letters = vec!["M".to_string()],
+            "Archive HDD" => d.letters = vec!["R".to_string()],
+            _ => {}
+        }
+    }
+    let dir = Directory::build(&drives, &[]);
+    World { events, drives, dir, now: at("2026-11-12 16:10") }
+}
+
+/// An Ntfs 50 on R: (a letter and nothing else about the device), kept by a capture `after` seconds later with the tie made then.
+fn kept_failed_write_on_r(after: i64) -> LedgerEvent {
+    let mut e = ev(900, "2026-11-12 15:00:00", "Ntfs", 50, &[r"R:\$Mft"]);
+    e.captured = e.epoch + after;
+    let w = world();
+    e.who = attribute(&e, &w.dir, &Ctx::new(std::slice::from_ref(&e)), e.captured).who;
+    e
+}
+
+#[test]
+fn a_confirmed_tie_of_a_letter_only_failed_write_stands_when_the_letters_move() {
+    let e = kept_failed_write_on_r(30);
+    assert_eq!((e.who[0].name.as_str(), e.who[0].confirmed), ("Media SSD", true), "{:?}", e.who);
+    let w = swapped_world(vec![e]);
+    let v = view(&w, state("2026-11-12 16:00", w.now), read_live(), &[]);
+    let f = code_of(&v, Code::FailedWrites);
+    assert_eq!(f.iter().map(|f| f.drive.as_str()).collect::<Vec<_>>(), ["Media SSD"], "the drive it was read on, not today's holder of R:: {f:?}");
+    // so a rehash of what is on R: now (the Archive HDD) does not clear it, and one of the drive it happened on does
+    let g = at("2026-11-12 15:00:00");
+    let run = |c: &[VerifiedCopy]| {
+        code_of(&view(&w, state("2026-11-12 16:00", w.now), read_live(), c), Code::FailedWrites).iter().any(|f| f.drive == "Media SSD")
+    };
+    assert!(run(&[copy("R", true, Some(g + 60), Some(g + 600))]), "a rehash of another drive's copies proves nothing about this one");
+    assert!(!run(&[copy("M", true, Some(g + 60), Some(g + 600))]), "a rehash of the Media SSD's copies, now on M:, clears it");
+}
+
+#[test]
+fn an_unconfirmed_tie_of_a_letter_only_failed_write_that_the_letter_now_contradicts_is_unresolved() {
+    let e = kept_failed_write_on_r(3_600);
+    assert_eq!((e.who[0].name.as_str(), e.who[0].confirmed), ("Media SSD", false), "{:?}", e.who);
+    let w = swapped_world(vec![e.clone()]);
+    let v = view(&w, state("2026-11-12 16:00", w.now), read_live(), &[]);
+    let f = code_of(&v, Code::FailedWrites);
+    assert!(f.iter().all(|f| f.drive.is_empty()), "neither the drive it was read on nor today's holder is blamed: {f:?}");
+    assert!(f.iter().any(|f| f.text.contains("could not be tied to a drive")), "{f:?}");
+    // while the letter still names the same drive, the unconfirmed tie stands as it was
+    let same = World { events: vec![e], ..world() };
+    let v = view(&same, state("2026-11-12 16:00", same.now), read_live(), &[]);
+    assert!(code_of(&v, Code::FailedWrites).iter().any(|f| f.drive == "Media SSD"), "{:?}", v.findings);
+}
+
 // ------------------------------------------------------------------------------------------------------------------------------------------- power-on hours
 
 #[test]
@@ -966,6 +1022,12 @@ fn a_quiet_log_with_a_kept_ledger_has_no_incident_and_says_since_when() {
     assert_eq!((v.state.as_str(), v.incidents_14d, v.incidents_24h), ("kept", 0, 0));
     assert!(v.findings.is_empty(), "{:?}", v.findings);
     assert!(v.covered_from.as_deref().is_some_and(|c| c.starts_with("2026-10-28")));
+    // where the history begins is the System log's start; the shorter Kernel-PnP logs (whole dock or one drive) are said to begin later
+    assert!(
+        v.detail.contains("the start of the System log") && v.detail.contains("the Kernel-PnP logs") && v.detail.contains("may begin later"),
+        "{}",
+        v.detail
+    );
 }
 
 #[test]
@@ -1134,6 +1196,56 @@ fn a_long_run_of_identical_events_collapses_to_its_first_a_counted_line_and_its_
     // a run of less than the minimum is left alone, and compacting twice changes nothing more
     assert_eq!(compact(events[..10].to_vec()).1.runs, 0);
     assert_eq!(compact(out.clone()).1.runs, 0);
+}
+
+#[test]
+fn counts_from_a_hand_damaged_line_saturate_and_never_overflow() {
+    // two lines that each claim the largest count a line can hold: a failed write on G, and a compacted run of resets
+    let mut a = ev(900, "2026-11-12 15:00:00", "Ntfs", 50, &[r"G:\$Mft"]);
+    a.n = u32::MAX;
+    let mut b = ev(901, "2026-11-12 15:00:01", "Ntfs", 50, &[r"G:\$Mft"]);
+    b.n = u32::MAX;
+    let mut c = ev(902, "2026-11-12 15:00:02", "disk", 153, &[r"\Device\Harddisk3\DR3"]);
+    c.n = u32::MAX;
+    let mut d = ev(903, "2026-11-12 15:00:03", "disk", 153, &[r"\Device\Harddisk3\DR3"]);
+    d.n = u32::MAX;
+    let w = World { events: vec![a.clone(), b.clone(), c, d], ..world() };
+    let v = view(&w, state("2026-11-12 16:00", w.now), read_live(), &[]);
+    let f = code_of(&v, Code::FailedWrites);
+    assert!(f.iter().any(|f| f.text.contains(&format!("{} event(s)", u32::MAX))), "the count stops at the largest it can hold: {f:?}");
+    let all = incidents(&w.events, &w.dir, &dock(), w.now);
+    assert!(all.iter().any(|i| i.counts.values().any(|n| *n == u32::MAX)), "{all:?}");
+    // compacting such lines does not overflow either
+    let run: Vec<LedgerEvent> = (0..25)
+        .map(|n| {
+            let mut e = ev(1_000 + n, "2026-11-12 10:00:00", "disk", 51, &[r"\Device\Harddisk7\DR12"]);
+            e.epoch += n;
+            e.n = u32::MAX;
+            e
+        })
+        .collect();
+    let (out, _) = compact(run);
+    assert_eq!(out[1].n, u32::MAX);
+}
+
+#[test]
+fn after_a_log_clear_a_compacted_stretch_does_not_swallow_new_events_with_its_old_record_ids() {
+    // 25 identical events, one a second, compacted to its first, a counted line for rid 101 to 123, and its last
+    let events: Vec<LedgerEvent> = (0..25)
+        .map(|n| {
+            let mut e = ev(100 + n, "2026-11-01 10:00:00", "disk", 153, &[r"\Device\Harddisk3\DR3"]);
+            e.epoch += n;
+            e
+        })
+        .collect();
+    let (out, stats) = compact(events.clone());
+    assert_eq!(stats.runs, 1);
+    let ix = LedgerIndex::new(&out);
+    assert!(events.iter().all(|e| ix.contains(e)), "the stretch still knows every event it counts");
+    // the log is cleared and starts over: record ids 105 and 106 are handed out again, eleven days later
+    let new =
+        [ev(105, "2026-11-12 10:00:00", "disk", 153, &[r"\Device\Harddisk3\DR3"]), ev(106, "2026-11-12 10:00:01", "disk", 153, &[r"\Device\Harddisk3\DR3"])];
+    assert!(new.iter().all(|e| !ix.contains(e)), "an event from another time is a new event, whatever its record id");
 }
 
 #[test]

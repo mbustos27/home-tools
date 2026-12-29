@@ -1,6 +1,7 @@
 //! Which of the two games is here: whether Deadlock is installed and
 //! whether it is running. (League of Legends is followed through its
-//! client's lockfile, in `lcu`.)
+//! client's lockfile, in `lcu`; here is only the check that the client
+//! which wrote the lockfile still runs.)
 //!
 //! Nothing of the game itself is touched. "Running" is the list of process
 //! names Windows gives any program; the game's process is never opened and
@@ -92,16 +93,32 @@ pub fn library_paths(vdf: &str) -> Vec<PathBuf> {
         .collect()
 }
 
-/// Steam's own folder and the libraries its list names. Only
-/// `steamapps/libraryfolders.vdf` is opened.
-pub fn libraries(steam_dir: &Path) -> Vec<PathBuf> {
+/// Whether Steam's list of libraries says one of them holds `app`: each
+/// library there has a block of lines, an app's number and its size.
+/// This answers for a library on a drive that is not connected right now.
+pub fn listed_app(vdf: &str, app: u32) -> bool {
+    let app = app.to_string();
+    vdf.lines().any(|line| match quoted(line).as_slice() {
+        [key, value] => *key == app && !value.is_empty() && value.bytes().all(|b| b.is_ascii_digit()),
+        _ => false,
+    })
+}
+
+/// The text of Steam's `steamapps/libraryfolders.vdf`, or nothing. The
+/// only file of Steam's that is opened here.
+fn library_list(steam_dir: &Path) -> Option<String> {
     use std::io::Read;
-    let mut found = vec![steam_dir.to_path_buf()];
     let mut bytes = Vec::new();
-    if let Ok(file) = std::fs::File::open(steam_dir.join("steamapps").join("libraryfolders.vdf")) {
-        if file.take(MAX_LIBRARY_FILE).read_to_end(&mut bytes).is_ok() {
-            found.extend(library_paths(&String::from_utf8_lossy(&bytes)));
-        }
+    let file = std::fs::File::open(steam_dir.join("steamapps").join("libraryfolders.vdf")).ok()?;
+    file.take(MAX_LIBRARY_FILE).read_to_end(&mut bytes).ok()?;
+    Some(String::from_utf8_lossy(&bytes).into_owned())
+}
+
+/// Steam's own folder and the libraries its list names.
+pub fn libraries(steam_dir: &Path) -> Vec<PathBuf> {
+    let mut found = vec![steam_dir.to_path_buf()];
+    if let Some(list) = library_list(steam_dir) {
+        found.extend(library_paths(&list));
     }
     found
 }
@@ -111,9 +128,11 @@ pub fn installed_in(libraries: &[PathBuf], app: u32) -> bool {
     libraries.iter().any(|library| library.join("steamapps").join(format!("appmanifest_{app}.acf")).is_file())
 }
 
-/// Whether Steam in `steam_dir` has `app` installed, in any library.
+/// Whether Steam in `steam_dir` has `app` installed, in any library: its
+/// record is there, or Steam's list places it in a library (which may be
+/// on a drive that is away).
 pub fn installed_under(steam_dir: &Path, app: u32) -> bool {
-    installed_in(&libraries(steam_dir), app)
+    installed_in(&libraries(steam_dir), app) || library_list(steam_dir).is_some_and(|list| listed_app(&list, app))
 }
 
 /// Whether a process name as Windows gives it (UTF-16, ending at the first
@@ -129,10 +148,50 @@ fn kept(entry: Option<(Instant, bool)>, now: Instant) -> Option<bool> {
     entry.filter(|(at, _)| now.saturating_duration_since(*at) < INSTALLED_KEEP).map(|(_, installed)| installed)
 }
 
+/// The process number in the League client's lockfile
+/// (`name:pid:port:password:protocol`): the client that wrote it.
+pub fn lock_pid(lockfile: &str) -> Option<u32> {
+    let parts: Vec<&str> = lockfile.trim().split(':').collect();
+    if parts.len() != 5 {
+        return None;
+    }
+    parts[1].parse().ok().filter(|pid| *pid != 0)
+}
+
+/// Whether a lockfile was left behind by a client that is gone. The client
+/// removes its lockfile when it closes; one that crashed or was ended does
+/// not, and the file then says "running" until the next start. Only a
+/// definite "no such process" counts: a lockfile without a readable
+/// number, or a list of processes that could not be had, changes nothing.
+pub fn left_behind(pid: Option<u32>, exists: &dyn Fn(u32) -> Option<bool>) -> bool {
+    pid.is_some_and(|pid| exists(pid) == Some(false))
+}
+
+/// Whether the League client's lockfile is there and the client that wrote
+/// it is not. The file's text is looked at for the process number only.
+pub fn league_lock_left_behind(league_dir: Option<&str>) -> bool {
+    let Some(dir) = crate::lcu::install_dir(league_dir) else { return false };
+    let Ok(text) = std::fs::read_to_string(dir.join("lockfile")) else { return false };
+    left_behind(lock_pid(&text), &process_exists)
+}
+
 /// Whether a process with this program file name is running. Only the
 /// list of names is read: no process is opened.
-#[cfg(windows)]
 pub fn process_running(name: &str) -> bool {
+    any_process(|_, exe| wide_name_is(exe, name)).unwrap_or(false)
+}
+
+/// Whether a process with this number is running. None: Windows gave no
+/// list of processes, so it cannot be said.
+pub fn process_exists(pid: u32) -> Option<bool> {
+    any_process(|id, _| id == pid)
+}
+
+/// Whether `is_it` says yes to one of the running processes, given its
+/// number and its program file name as Windows gives it. None when the
+/// list could not be had. Only the list is read: no process is opened.
+#[cfg(windows)]
+fn any_process(mut is_it: impl FnMut(u32, &[u16]) -> bool) -> Option<bool> {
     /// `PROCESSENTRY32W`, as Windows defines it.
     #[repr(C)]
     struct Entry {
@@ -164,24 +223,26 @@ pub fn process_running(name: &str) -> bool {
     unsafe {
         let snapshot = CreateToolhelp32Snapshot(PROCESSES, 0);
         if snapshot == INVALID {
-            return false;
+            return None;
         }
         let mut entry: Entry = std::mem::zeroed();
         entry.size = std::mem::size_of::<Entry>() as u32;
         let mut found = false;
         let mut more = Process32FirstW(snapshot, &mut entry) != 0;
+        // A list without a single process is no list.
+        let any = more;
         while more && !found {
-            found = wide_name_is(&entry.exe_file, name);
+            found = is_it(entry.process_id, &entry.exe_file);
             more = Process32NextW(snapshot, &mut entry) != 0;
         }
         CloseHandle(snapshot);
-        found
+        any.then_some(found)
     }
 }
 
 #[cfg(not(windows))]
-pub fn process_running(_name: &str) -> bool {
-    false
+fn any_process(_is_it: impl FnMut(u32, &[u16]) -> bool) -> Option<bool> {
+    None
 }
 
 /// Where Steam says it is installed: the `SteamPath` value of its registry
@@ -318,6 +379,21 @@ mod tests {
     }
 
     #[test]
+    fn a_game_in_a_library_on_a_drive_that_is_away_is_still_installed() {
+        let away = tempfile::tempdir().unwrap().path().join("drive that is away");
+        let path = away.to_string_lossy().replace('\\', "\\\\");
+        let list = |apps: &str| format!("\"libraryfolders\"\n{{\n\t\"1\"\n\t{{\n\t\t\"path\"\t\t\"{path}\"\n\t\t\"contentid\"\t\t\"{DEADLOCK_APP}9\"\n\t\t\"apps\"\n\t\t{{\n{apps}\t\t}}\n\t}}\n}}\n");
+        // Steam's list places the game there: installed, drive or no drive.
+        let steam = steam_with(Some(&list(&format!("\t\t\t\"570\"\t\t\"1\"\n\t\t\t\"{DEADLOCK_APP}\"\t\t\"28000000000\"\n"))));
+        assert!(installed_under(steam.path(), DEADLOCK_APP));
+        // Other games only, a number that merely contains the game's, or
+        // the game's number as a value: not installed.
+        for apps in ["\t\t\t\"570\"\t\t\"1\"\n".to_string(), format!("\t\t\t\"{DEADLOCK_APP}0\"\t\t\"1\"\n"), format!("\t\t\t\"570\"\t\t\"{DEADLOCK_APP}\"\n"), format!("\t\t\t\"{DEADLOCK_APP}\"\t\t\"big\"\n")] {
+            assert!(!installed_under(steam_with(Some(&list(&apps))).path(), DEADLOCK_APP), "{apps}");
+        }
+    }
+
+    #[test]
     fn no_steam_folder_or_a_library_that_is_gone_is_not_installed() {
         let gone = tempfile::tempdir().unwrap().path().join("nothing here");
         assert!(!installed_under(&gone, DEADLOCK_APP));
@@ -377,6 +453,51 @@ mod tests {
             json!({"lol": {"running": true}, "deadlock": {"running": false, "installed": true}})
         );
         assert_eq!(games_json(false, Deadlock::default()), json!({"lol": {"running": false}, "deadlock": {"running": false, "installed": false}}));
+    }
+
+    #[test]
+    fn the_lockfile_names_the_client_that_wrote_it() {
+        assert_eq!(lock_pid("LeagueClient:1234:50123:pw:https\n"), Some(1234));
+        for text in ["", "LeagueClient", "LeagueClient:x:50123:pw:https", "LeagueClient:0:50123:pw:https", "LeagueClient:-4:50123:pw:https", "a:1:2", "LeagueClient:1:2:pw:https:more"] {
+            assert_eq!(lock_pid(text), None, "{text:?}");
+        }
+    }
+
+    #[test]
+    fn a_lockfile_is_left_behind_only_when_its_client_is_surely_gone() {
+        let (gone, runs, unknown) = (|_| Some(false), |_| Some(true), |_| None);
+        assert!(left_behind(Some(1234), &gone));
+        assert!(!left_behind(Some(1234), &runs));
+        // The list of processes could not be had, or the lockfile has no
+        // readable number: nothing changes, the lockfile is believed.
+        assert!(!left_behind(Some(1234), &unknown));
+        assert!(!left_behind(None, &gone));
+        // The number is the one asked about.
+        assert!(left_behind(Some(7), &|pid| Some(pid != 7)));
+        assert!(!left_behind(Some(8), &|pid| Some(pid != 7)));
+    }
+
+    #[test]
+    fn a_lockfile_in_a_folder_is_checked_against_the_running_processes() {
+        let dir = tempfile::tempdir().unwrap();
+        let folder = dir.path().to_str();
+        // No lockfile: nothing was left behind.
+        assert!(!league_lock_left_behind(folder));
+        let write = |pid: &str| std::fs::write(dir.path().join("lockfile"), format!("LeagueClient:{pid}:4000:pw:https")).unwrap();
+        // Written by a process that runs (this test).
+        write(&std::process::id().to_string());
+        assert!(!league_lock_left_behind(folder));
+        write("not a number");
+        assert!(!league_lock_left_behind(folder));
+        // Written by a process that is gone. Process numbers on Windows are
+        // multiples of four, so this one is nobody's.
+        #[cfg(windows)]
+        {
+            write("4294967293");
+            assert!(league_lock_left_behind(folder));
+            assert_eq!(process_exists(std::process::id()), Some(true));
+            assert_eq!(process_exists(4_294_967_293), Some(false));
+        }
     }
 
     #[test]

@@ -54,6 +54,8 @@ const TOP_ITEMS: usize = 12;
 /// An item needs to be bought in at least 5% of the hero's matches.
 const ITEM_MIN_SHARE: f64 = 0.05;
 const ITEM_MIN_MATCHES: u64 = 50;
+/// The shop's three categories, as the assets name them.
+const ITEM_SLOTS: [&str; 3] = ["weapon", "vitality", "spirit"];
 const TOP_MATCHUPS: usize = 5;
 /// A matchup needs at least 200 matches and 0.5% of the hero's matchups.
 const MATCHUP_MIN_MATCHES: u64 = 200;
@@ -163,8 +165,10 @@ pub fn counters_url(bracket: Bracket, now: u64) -> String {
     format!("{BASE}/v1/analytics/hero-counter-stats?min_unix_timestamp={}{}", days_ago(now, STATS_DAYS), badge_params(bracket))
 }
 
-pub fn item_stats_url(hero: u64, bracket: Bracket, now: u64) -> String {
-    format!("{BASE}/v1/analytics/item-stats?hero_id={hero}&min_unix_timestamp={}{}", days_ago(now, STATS_DAYS), badge_params(bracket))
+/// Item numbers for one hero, or for every hero together when `hero` is `None`.
+pub fn item_stats_url(hero: Option<u64>, bracket: Bracket, now: u64) -> String {
+    let hero = hero.map(|id| format!("hero_id={id}&")).unwrap_or_default();
+    format!("{BASE}/v1/analytics/item-stats?{hero}min_unix_timestamp={}{}", days_ago(now, STATS_DAYS), badge_params(bracket))
 }
 
 pub fn builds_url(hero: u64, now: u64) -> String {
@@ -528,6 +532,14 @@ struct ItemAsset {
     #[serde(rename = "type")]
     kind: Option<String>,
     shopable: Option<bool>,
+    /// The shop category: "weapon", "vitality" or "spirit".
+    #[serde(skip_serializing_if = "Option::is_none")]
+    item_slot_type: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    item_tier: Option<u64>,
+    /// The price in souls.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    cost: Option<u64>,
     #[serde(skip_serializing_if = "Option::is_none")]
     shop_image: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -550,6 +562,12 @@ impl ItemAsset {
 
     fn icon(&self) -> Option<&str> {
         [&self.shop_image, &self.shop_image_webp, &self.image].into_iter().flatten().map(String::as_str).find(|url| allowed_image_url(url))
+    }
+
+    /// The shop category as one of the three known words; anything else is
+    /// no category.
+    fn slot(&self) -> Option<&'static str> {
+        ITEM_SLOTS.into_iter().find(|slot| self.item_slot_type.as_deref() == Some(slot))
     }
 }
 
@@ -813,8 +831,12 @@ fn slim<T: DeserializeOwned + Serialize>(text: &str, keep: impl Fn(&T) -> bool, 
 fn slim_heroes(text: &str) -> Option<String> {
     slim::<HeroAsset>(text, |h| h.id.is_some(), true)
 }
+/// At least one item must carry its shop category. A copy saved before the
+/// category was kept has none, so it does not count and is fetched again.
 fn slim_items(text: &str) -> Option<String> {
-    slim::<ItemAsset>(text, ItemAsset::in_shop, true)
+    let mut list: Vec<ItemAsset> = serde_json::from_str(text).ok()?;
+    list.retain(ItemAsset::in_shop);
+    list.iter().any(|item| item.slot().is_some()).then(|| serde_json::to_string(&list).ok()).flatten()
 }
 fn slim_hero_stats(text: &str) -> Option<String> {
     slim::<HeroStat>(text, |s| s.hero_id.is_some(), false)
@@ -979,7 +1001,17 @@ fn by_win_rate_desc(a: &Line, b: &Line) -> std::cmp::Ordering {
 /// share of the hero's matches. `hero_matches` 0 means unknown: the most
 /// bought item then stands in for the number of matches.
 pub fn top_items(items_json: &str, stats_json: &str, hero_matches: u64) -> Vec<Line> {
-    let items: Vec<ItemAsset> = rows(items_json);
+    let sums = item_sums(stats_json);
+    let base = if hero_matches > 0 { hero_matches } else { sums.values().map(|s| s.1).max().unwrap_or(0) };
+    let floor = ((base as f64 * ITEM_MIN_SHARE).ceil() as u64).max(ITEM_MIN_MATCHES);
+    let mut list: Vec<Line> = shop_items(items_json, &sums, floor).into_iter().map(|item| item.line).collect();
+    list.truncate(TOP_ITEMS);
+    list
+}
+
+/// (wins, matches) per item number, added up over the rows of an item
+/// statistics answer.
+fn item_sums(stats_json: &str) -> BTreeMap<u64, (u64, u64)> {
     let mut sums: BTreeMap<u64, (u64, u64)> = BTreeMap::new();
     for row in rows::<ItemStat>(stats_json) {
         let Some(id) = row.item_id else { continue };
@@ -987,22 +1019,71 @@ pub fn top_items(items_json: &str, stats_json: &str, hero_matches: u64) -> Vec<L
         entry.0 += row.wins.unwrap_or(0);
         entry.1 += row.matches.unwrap_or(0);
     }
-    let base = if hero_matches > 0 { hero_matches } else { sums.values().map(|s| s.1).max().unwrap_or(0) };
-    let floor = ((base as f64 * ITEM_MIN_SHARE).ceil() as u64).max(ITEM_MIN_MATCHES);
-    let mut list: Vec<Line> = items
+    sums
+}
+
+/// One shop item with its numbers and what the shop says about it.
+#[derive(Clone, Debug, PartialEq)]
+pub struct ItemLine {
+    pub line: Line,
+    /// "weapon", "vitality" or "spirit".
+    pub slot: Option<&'static str>,
+    pub tier: Option<u64>,
+    /// The price in souls.
+    pub cost: Option<u64>,
+}
+
+impl ItemLine {
+    /// `player_slots` is the sum of every hero's matches (one per player per
+    /// match), when it is known: the pick rate is then the share of players
+    /// who bought the item.
+    fn json(&self, player_slots: Option<u64>) -> Value {
+        let mut entry = self.line.json();
+        for (key, value) in [("tier", self.tier), ("cost", self.cost)] {
+            if let Some(value) = value {
+                entry[key] = json!(value);
+            }
+        }
+        if let Some(slot) = self.slot {
+            entry["slot"] = json!(slot);
+        }
+        if let Some(rate) = player_slots.and_then(|slots| buy_rate(self.line.matches, slots)) {
+            entry["pick_rate"] = json!(round1(rate));
+        }
+        entry
+    }
+}
+
+/// The share of players who bought an item, as a percentage. An item's
+/// matches and `player_slots` both count a match once per player.
+pub fn buy_rate(item_matches: u64, player_slots: u64) -> Option<f64> {
+    (player_slots > 0).then(|| (100.0 * item_matches as f64 / player_slots as f64).min(100.0))
+}
+
+/// The shop items that have at least `floor` matches in `sums`, best win rate
+/// first. An item number the assets do not know, or do not sell under a real
+/// name, is left out.
+fn shop_items(items_json: &str, sums: &BTreeMap<u64, (u64, u64)>, floor: u64) -> Vec<ItemLine> {
+    let mut list: Vec<ItemLine> = rows::<ItemAsset>(items_json)
         .iter()
         .filter(|item| item.in_shop())
         .filter_map(|item| {
             let id = item.id?;
             let (wins, matches) = *sums.get(&id)?;
             (matches >= floor).then_some(())?;
-            Some(Line { id, name: item.real_name()?.to_string(), win_rate: win_rate(wins, matches)?, matches })
+            let line = Line { id, name: item.real_name()?.to_string(), win_rate: win_rate(wins, matches)?, matches };
+            Some(ItemLine { line, slot: item.slot(), tier: item.item_tier, cost: item.cost })
         })
         .collect();
-    list.sort_by(by_win_rate_desc);
-    list.dedup_by_key(|l| l.id);
-    list.truncate(TOP_ITEMS);
+    list.sort_by(|a, b| by_win_rate_desc(&a.line, &b.line));
+    list.dedup_by_key(|item| item.line.id);
     list
+}
+
+/// Every shop item with a real sample, for the Items view: best win rate
+/// first.
+pub fn item_list(items_json: &str, stats_json: &str) -> Vec<ItemLine> {
+    shop_items(items_json, &item_sums(stats_json), ITEM_MIN_MATCHES)
 }
 
 /// (weak against, strong against): the enemy heroes this hero wins least and
@@ -1442,6 +1523,34 @@ fn heroes_route(query: &str, ctx: &Ctx) -> (u16, String) {
     reply(200, body)
 }
 
+/// The shop's items and the item numbers of one hero (or of all heroes), for
+/// a rank bracket: the two answers the hero page and the Items view share.
+fn items_and_stats(hero: Option<u64>, bracket: Bracket, ctx: &Ctx) -> Result<(Cached, Cached), String> {
+    let names = cached_json(ctx, &items_url(), ASSETS_AGE, slim_items)?;
+    let stats = cached_json(ctx, &item_stats_url(hero, bracket, epoch(ctx.now)), STATS_AGE, slim_item_stats)?;
+    Ok((names, stats))
+}
+
+/// Every shop item with its win rate and how often it is bought, over all
+/// heroes. The pick rate needs the hero numbers (the same answer the hero
+/// list uses); without them the list still shows, with matches only.
+fn items_route(query: &str, ctx: &Ctx) -> (u16, String) {
+    let Some(bracket) = parse_rank(query_param(query, "rank")) else { return bad("rank must be all, low, mid or high.") };
+    let Ok((names, stats)) = items_and_stats(None, bracket, ctx) else { return unavailable() };
+    let heroes = cached_json(ctx, &hero_stats_url(bracket, epoch(ctx.now)), STATS_AGE, slim_hero_stats).ok();
+    let player_slots = heroes.as_ref().map(|h| totals(&rows::<HeroStat>(&h.text)).1).filter(|slots| *slots > 0);
+    let list = item_list(&names.text, &stats.text);
+    let mut body = json!({"updated": stats.fetched, "items": list.iter().map(|item| item.json(player_slots)).collect::<Vec<_>>()});
+    if list.is_empty() {
+        body["problem"] = json!("No matches were found for this rank range.");
+    } else if stats.stale || heroes.as_ref().is_some_and(|h| h.stale) {
+        body["problem"] = json!(STALE_NOTE);
+    } else if player_slots.is_none() {
+        body["problem"] = json!("Could not load pick rates.");
+    }
+    reply(200, body)
+}
+
 fn hero_route(query: &str, ctx: &Ctx) -> (u16, String) {
     let Some(bracket) = parse_rank(query_param(query, "rank")) else { return bad("rank must be all, low, mid or high.") };
     let Some(id) = query_param(query, "id").and_then(parse_id) else { return bad("id must be a hero number.") };
@@ -1472,8 +1581,7 @@ fn hero_route(query: &str, ctx: &Ctx) -> (u16, String) {
         Err(_) => missing.push("the hero's numbers"),
     }
 
-    let items = cached_json(ctx, &items_url(), ASSETS_AGE, slim_items).and_then(|names| cached_json(ctx, &item_stats_url(id, bracket, now), STATS_AGE, slim_item_stats).map(|stats| (names, stats)));
-    body["items"] = match items {
+    body["items"] = match items_and_stats(Some(id), bracket, ctx) {
         Ok((names, stats)) => {
             stale |= stats.stale;
             top_items(&names.text, &stats.text, hero_matches).iter().map(Line::json).collect()
@@ -1674,7 +1782,7 @@ fn match_route(query: &str, ctx: &Ctx) -> (u16, String) {
     let teams: Vec<Value> = (0..=1u64)
         .map(|team| {
             let mut list: Vec<&MatchPlayer> = players.iter().filter(|p| p.team == Some(team)).collect();
-            list.sort_by(|a, b| b.net_worth.unwrap_or(0).cmp(&a.net_worth.unwrap_or(0)));
+            list.sort_by_key(|p| std::cmp::Reverse(p.net_worth.unwrap_or(0)));
             let list: Vec<Value> = list
                 .iter()
                 .map(|p| {
@@ -1719,6 +1827,7 @@ fn respond(path: &str, query: &str, ctx: &Ctx) -> Option<(u16, String)> {
         "/api/dl/match" => Some(match_route(query, ctx)),
         "/api/dl/heroes" => Some(heroes_route(query, ctx)),
         "/api/dl/hero" => Some(hero_route(query, ctx)),
+        "/api/dl/items" => Some(items_route(query, ctx)),
         "/api/dl/player" => Some(player_route(query, ctx)),
         "/api/dl/search" => Some(search_route(query, ctx)),
         "/api/dl/me" => Some(me_route(local_account(), ctx)),
@@ -1816,7 +1925,8 @@ fn http_get(url: &str, limit: usize) -> Result<Vec<u8>, FetchError> {
 /// For request paths starting with /api/dl/. `query` is the raw query string
 /// (no '?'). Returns (status, JSON body); None for an unknown path.
 ///
-/// - `/api/dl/heroes?rank=`, `/api/dl/hero?id=&rank=`: statistics.
+/// - `/api/dl/heroes?rank=`, `/api/dl/hero?id=&rank=`, `/api/dl/items?rank=`:
+///   statistics.
 /// - `/api/dl/player?id=`: a player's profile, by account number or SteamID64.
 /// - `/api/dl/me`: the profile of the Steam account signed in on this computer.
 /// - `/api/dl/search?q=`: players by name.
@@ -1959,8 +2069,10 @@ mod tests {
         assert_eq!(hero_stats_url(Bracket::All, morning), format!("{BASE}/v1/analytics/hero-stats?min_unix_timestamp={}", day_start - 30 * DAY));
         assert!(hero_stats_url(Bracket::Low, morning).ends_with("&min_average_badge=11&max_average_badge=46"));
         assert!(counters_url(Bracket::High, morning).ends_with("&min_average_badge=81&max_average_badge=116"));
-        assert!(item_stats_url(7, Bracket::Mid, morning).contains("item-stats?hero_id=7&min_unix_timestamp="));
-        assert!(item_stats_url(7, Bracket::Mid, morning).ends_with("&min_average_badge=51&max_average_badge=76"));
+        assert!(item_stats_url(Some(7), Bracket::Mid, morning).contains("item-stats?hero_id=7&min_unix_timestamp="));
+        assert!(item_stats_url(Some(7), Bracket::Mid, morning).ends_with("&min_average_badge=51&max_average_badge=76"));
+        assert_eq!(item_stats_url(None, Bracket::All, morning), format!("{BASE}/v1/analytics/item-stats?min_unix_timestamp={}", day_start - 30 * DAY));
+        assert!(item_stats_url(None, Bracket::High, morning).ends_with("&min_average_badge=81&max_average_badge=116"));
         assert_eq!(
             builds_url(7, morning),
             format!("{BASE}/v1/builds?hero_id=7&sort_by=favorites&sort_direction=desc&limit=5&only_latest=true&min_unix_timestamp={}", day_start - 180 * DAY)
@@ -1988,10 +2100,10 @@ mod tests {
     fn items_json() -> String {
         format!(
             r#"[
-            {{"type":"upgrade","id":7409189,"class_name":"upgrade_soaring_spirit","name":"Improved Spirit","shop_image":"{ICONS}/items/spirit/improved_spirit.png","item_tier":2,"shopable":true,"cost":1600}},
-            {{"type":"upgrade","id":26002154,"class_name":"upgrade_melee_charge","name":"Melee Charge","shop_image":"{ICONS}/items/weapon/melee_charge.png","shopable":true}},
-            {{"type":"upgrade","id":3919289022,"class_name":"upgrade_ethereal_bullets","name":"Mercurial Magnum","image":"{ICONS}/upgrades/mercurial.png","shopable":true}},
-            {{"type":"upgrade","id":230297145,"class_name":"upgrade_eternal_gift","name":"Eternal Gift","shopable":true}},
+            {{"type":"upgrade","id":7409189,"class_name":"upgrade_soaring_spirit","name":"Improved Spirit","shop_image":"{ICONS}/items/spirit/improved_spirit.png","item_slot_type":"spirit","item_tier":2,"shopable":true,"cost":1600,"is_active_item":false}},
+            {{"type":"upgrade","id":26002154,"class_name":"upgrade_melee_charge","name":"Melee Charge","shop_image":"{ICONS}/items/weapon/melee_charge.png","item_slot_type":"weapon","item_tier":2,"shopable":true,"cost":1600}},
+            {{"type":"upgrade","id":3919289022,"class_name":"upgrade_ethereal_bullets","name":"Mercurial Magnum","image":"{ICONS}/upgrades/mercurial.png","item_slot_type":"weapon","item_tier":3,"shopable":true,"cost":3200}},
+            {{"type":"upgrade","id":230297145,"class_name":"upgrade_eternal_gift","name":"Eternal Gift","item_slot_type":"gift","shopable":true}},
             {{"type":"upgrade","id":4022609210,"class_name":"upgrade_white_elephant_gift","name":"upgrade_white_elephant_gift","shopable":true}},
             {{"type":"upgrade","id":111,"class_name":"upgrade_old","name":"Removed Item","shopable":false}},
             {{"type":"ability","id":2521299219,"class_name":"ability_golden_idol","name":"Soul Urn","image":"{ICONS}/abilities/wraith_lift.png"}},
@@ -2041,6 +2153,34 @@ mod tests {
         let list = top_items(&format!("[{}]", items.join(",")), &format!("[{}]", stats.join(",")), 2000);
         assert_eq!(list.len(), 12);
         assert_eq!(list.iter().map(|l| l.id).collect::<Vec<_>>(), (9..=20).rev().collect::<Vec<u64>>());
+    }
+
+    #[test]
+    fn the_item_list_is_every_shop_item_with_a_sample() {
+        let list = item_list(&items_json(), ITEM_STATS);
+        // No share-of-matches floor here, so Melee Charge and Eternal Gift
+        // stay. The unnamed event item, the removed item, the ability, the
+        // weapon and the unknown id 999 are still not shop entries.
+        let names: Vec<&str> = list.iter().map(|item| item.line.name.as_str()).collect();
+        assert_eq!(names, vec!["Eternal Gift", "Mercurial Magnum", "Improved Spirit", "Melee Charge"]);
+        assert_eq!(list[1].json(None), json!({"id": 3919289022u64, "name": "Mercurial Magnum", "win_rate": 56.8, "matches": 218808, "slot": "weapon", "tier": 3, "cost": 3200}));
+        assert_eq!(list[2].json(Some(4851350))["pick_rate"], json!(50.0));
+        // A category the shop does not have, no tier and no price: left out.
+        assert_eq!(list[0].json(Some(0)), json!({"id": 230297145, "name": "Eternal Gift", "win_rate": 68.3, "matches": 1653}));
+        // Under 50 matches is no sample.
+        let small = r#"[{"item_id":7409189,"wins":30,"matches":49},{"item_id":26002154,"wins":20,"matches":50},{"item_id":26002154,"wins":5,"matches":10}]"#;
+        let list = item_list(&items_json(), small);
+        assert_eq!(list.iter().map(|item| (item.line.id, item.line.matches)).collect::<Vec<_>>(), vec![(26002154, 60)]);
+        assert!(item_list(&items_json(), "nope").is_empty());
+        assert!(item_list("nope", ITEM_STATS).is_empty());
+    }
+
+    #[test]
+    fn buy_rates_are_a_share_of_players() {
+        assert_eq!(buy_rate(25, 100), Some(25.0));
+        assert_eq!(buy_rate(0, 100), Some(0.0));
+        assert_eq!(buy_rate(300, 100), Some(100.0), "never over 100%");
+        assert_eq!(buy_rate(5, 0), None);
     }
 
     fn matchup_heroes() -> String {
@@ -2134,9 +2274,12 @@ mod tests {
         assert_eq!(hero_list(&heroes, STATS).len(), 3, "the cut-down copy works like the original");
         assert_eq!(slim_heroes(&heroes).unwrap(), heroes, "cutting down twice changes nothing");
         let items = slim_items(&items_json()).unwrap();
-        assert!(!items.contains("Soul Urn") && !items.contains("Removed Item") && !items.contains("white_elephant") && !items.contains("cost"));
+        assert!(!items.contains("Soul Urn") && !items.contains("Removed Item") && !items.contains("white_elephant") && !items.contains("is_active_item"));
         assert_eq!(slim_items(&items).unwrap(), items);
         assert_eq!(top_items(&items, ITEM_STATS, 2588181).len(), 2);
+        assert_eq!(item_list(&items, ITEM_STATS), item_list(&items_json(), ITEM_STATS));
+        // A copy saved before the shop category was kept does not count.
+        assert_eq!(slim_items(r#"[{"type":"upgrade","id":1,"class_name":"upgrade_a","name":"A","shopable":true}]"#), None);
         assert_eq!(slim_hero_stats(STATS).unwrap().matches("hero_id").count(), 6);
         assert!(!slim_item_stats(ITEM_STATS).unwrap().contains("avg_buy_time_s"));
         assert_eq!(slim_builds(BUILDS).unwrap().matches("hero_build_id").count(), 6);
@@ -2252,9 +2395,12 @@ mod tests {
 
     // --- the routes, with a fake network -----------------------------------
 
+    /// A text to look for in the address, and what to answer when it is there.
+    type Rule = (&'static str, Result<Vec<u8>, FetchError>);
+
     /// A fake API: the first rule whose text is in the address answers.
     struct Fake {
-        rules: RefCell<Vec<(&'static str, Result<Vec<u8>, FetchError>)>>,
+        rules: RefCell<Vec<Rule>>,
         asked: RefCell<Vec<String>>,
         calls: Cell<usize>,
     }
@@ -2344,7 +2490,7 @@ mod tests {
         for path in ["/api/dl/", "/api/dl/heroes/", "/api/dl/hero/1", "/api/dl/other", "/api/state", ""] {
             assert!(respond(path, "", &ctx).is_none(), "{path}");
         }
-        for (path, query) in [("/api/dl/heroes", "rank=best"), ("/api/dl/hero", "id=1&rank=LOW"), ("/api/dl/hero", ""), ("/api/dl/hero", "id="), ("/api/dl/hero", "id=abc"), ("/api/dl/hero", "id=-1"), ("/api/dl/hero", "id=1.5")] {
+        for (path, query) in [("/api/dl/heroes", "rank=best"), ("/api/dl/items", "rank=best"), ("/api/dl/items", "rank=High"), ("/api/dl/items", "rank=low,high"), ("/api/dl/hero", "id=1&rank=LOW"), ("/api/dl/hero", ""), ("/api/dl/hero", "id="), ("/api/dl/hero", "id=abc"), ("/api/dl/hero", "id=-1"), ("/api/dl/hero", "id=1.5")] {
             let (status, body) = call(&fake, &gate, dir.path(), now, path, query);
             assert_eq!(status, 400, "{path}?{query}");
             assert!(body["error"].as_str().is_some_and(|e| !e.is_empty()));
@@ -2356,6 +2502,119 @@ mod tests {
             assert_eq!((status, body["error"].as_str()), (400, Some("There is no hero with this number.")), "{id}");
         }
         assert_eq!(fake.calls.get(), 1, "only the names were needed");
+    }
+
+    #[test]
+    fn items_route_answers_and_caches() {
+        let (fake, gate, dir) = (Fake::new(), Gate::new(), tempfile::tempdir().unwrap());
+        let now = SystemTime::now();
+        let (status, body) = call(&fake, &gate, dir.path(), now, "/api/dl/items", "rank=all");
+        assert_eq!(status, 200);
+        assert_eq!(body["updated"], json!(epoch(now)));
+        // Best win rate first. The pick rate is a share of the 6,759,744
+        // hero slots in the hero numbers.
+        assert_eq!(
+            body["items"],
+            json!([
+                {"id": 230297145, "name": "Eternal Gift", "win_rate": 68.3, "matches": 1653, "pick_rate": 0.0},
+                {"id": 3919289022u64, "name": "Mercurial Magnum", "win_rate": 56.8, "matches": 218808, "pick_rate": 3.2, "slot": "weapon", "tier": 3, "cost": 3200},
+                {"id": 7409189, "name": "Improved Spirit", "win_rate": 49.4, "matches": 2425675, "pick_rate": 35.9, "slot": "spirit", "tier": 2, "cost": 1600},
+                {"id": 26002154, "name": "Melee Charge", "win_rate": 46.9, "matches": 42749, "pick_rate": 0.6, "slot": "weapon", "tier": 2, "cost": 1600},
+            ])
+        );
+        assert!(body.get("problem").is_none());
+        // Item names, item numbers of all heroes together, hero numbers.
+        assert_eq!(fake.calls.get(), 3);
+        assert!(fake.asked.borrow()[1].contains("item-stats?min_unix_timestamp=") && !fake.asked.borrow()[1].contains("hero_id") && !fake.asked.borrow()[1].contains("badge"));
+
+        // Again within the hour: nothing is asked. The hero list then needs
+        // only the hero names: its numbers are the ones already saved.
+        let soon = now + Duration::from_secs(3500);
+        let (_, again) = call(&fake, &gate, dir.path(), soon, "/api/dl/items", "");
+        assert_eq!(again, body);
+        assert_eq!(fake.calls.get(), 3);
+        call(&fake, &gate, dir.path(), soon, "/api/dl/heroes", "");
+        assert_eq!(fake.calls.get(), 4);
+        // Another rank is asked for with its badge range, like the hero list.
+        call(&fake, &gate, dir.path(), soon, "/api/dl/items", "rank=mid");
+        assert_eq!(fake.calls.get(), 6);
+        assert!(fake.asked.borrow()[4].contains("item-stats?min_unix_timestamp=") && fake.asked.borrow()[4].ends_with("&min_average_badge=51&max_average_badge=76"));
+        // After the hour: both statistics again, names not (a day).
+        let later = now + Duration::from_secs(3700);
+        let (_, body) = call(&fake, &gate, dir.path(), later, "/api/dl/items", "rank=all");
+        assert_eq!(fake.calls.get(), 8);
+        assert_eq!(body["updated"], json!(epoch(later)));
+        // The icons of the listed items come through the image route.
+        assert!(picture(&fake, &gate, dir.path(), later, "item", "7409189").is_some());
+    }
+
+    #[test]
+    fn items_route_when_the_api_fails() {
+        // Nothing saved: no item numbers, or no item names, is a 502.
+        for part in ["/v1/analytics/item-stats", "/v1/assets/items"] {
+            let (fake, gate, dir) = (Fake::new(), Gate::new(), tempfile::tempdir().unwrap());
+            fake.fail(part, None);
+            let (status, body) = call(&fake, &gate, dir.path(), SystemTime::now(), "/api/dl/items", "rank=all");
+            assert_eq!((status, body), (502, json!({"error": "Deadlock data is not available right now."})), "{part}");
+        }
+        // Garbage is not an answer either, and is never saved.
+        let (fake, gate, dir) = (Fake::new(), Gate::new(), tempfile::tempdir().unwrap());
+        fake.set("/v1/analytics/item-stats", Ok(b"<html>busy</html>".to_vec()));
+        assert_eq!(call(&fake, &gate, dir.path(), SystemTime::now(), "/api/dl/items", "").0, 502);
+
+        // Without the hero numbers the list still shows, without pick rates.
+        let (fake, gate, dir) = (Fake::new(), Gate::new(), tempfile::tempdir().unwrap());
+        let now = SystemTime::now();
+        fake.fail("/v1/analytics/hero-stats", None);
+        let (status, body) = call(&fake, &gate, dir.path(), now, "/api/dl/items", "rank=low");
+        assert_eq!((status, body["problem"].as_str()), (200, Some("Could not load pick rates.")));
+        assert_eq!(body["items"].as_array().unwrap().len(), 4);
+        assert!(body["items"].as_array().unwrap().iter().all(|item| item.get("pick_rate").is_none() && item["matches"].as_u64().is_some()));
+
+        // Saved numbers answer when the API is down two days later.
+        let fake = Fake::new();
+        let (_, first) = call(&fake, &gate, dir.path(), now, "/api/dl/items", "rank=high");
+        let later = now + Duration::from_secs(2 * DAY);
+        fake.fail("/v1/analytics/item-stats", None);
+        fake.fail("/v1/analytics/hero-stats", None);
+        fake.fail("/v1/assets/items", None);
+        let (status, body) = call(&fake, &gate, dir.path(), later, "/api/dl/items", "rank=high");
+        assert_eq!(status, 200);
+        assert_eq!(body["items"], first["items"]);
+        assert_eq!(body["updated"], json!(epoch(now)), "the time the numbers are from");
+        assert_eq!(body["problem"], json!("Showing saved numbers. The latest could not be loaded."));
+    }
+
+    #[test]
+    fn items_route_keeps_quiet_after_a_busy_answer() {
+        let (fake, gate, dir) = (Fake::new(), Gate::new(), tempfile::tempdir().unwrap());
+        let now = SystemTime::now();
+        fake.set("/v1/analytics/item-stats", Err(status_error(503, Some("120"))));
+        assert_eq!(call(&fake, &gate, dir.path(), now, "/api/dl/items", "").0, 502);
+        // Item names, then the busy answer.
+        assert_eq!(fake.calls.get(), 2);
+        // Within the 120 seconds nothing is asked, by any route.
+        fake.set("/v1/analytics/item-stats", Ok(ITEM_STATS.as_bytes().to_vec()));
+        let soon = now + Duration::from_secs(119);
+        assert_eq!(call(&fake, &gate, dir.path(), soon, "/api/dl/items", "").0, 502);
+        assert_eq!(call(&fake, &gate, dir.path(), soon, "/api/dl/heroes", "").0, 502);
+        assert_eq!(fake.calls.get(), 2);
+        let (status, body) = call(&fake, &gate, dir.path(), now + Duration::from_secs(121), "/api/dl/items", "");
+        assert_eq!(status, 200);
+        assert!(body.get("problem").is_none());
+        assert_eq!(fake.calls.get(), 4);
+    }
+
+    #[test]
+    fn items_route_says_when_a_rank_range_has_no_matches() {
+        let (fake, gate, dir) = (Fake::new(), Gate::new(), tempfile::tempdir().unwrap());
+        fake.set("/v1/analytics/item-stats", Ok(b"[]".to_vec()));
+        let (status, body) = call(&fake, &gate, dir.path(), SystemTime::now(), "/api/dl/items", "rank=high");
+        assert_eq!((status, &body["items"], body["problem"].as_str()), (200, &json!([]), Some("No matches were found for this rank range.")));
+        // Only item numbers the shop does not know: the same.
+        fake.set("/v1/analytics/item-stats", Ok(br#"[{"item_id":999,"wins":400000,"matches":500000},{"item_id":111,"wins":4,"matches":500}]"#.to_vec()));
+        let (_, body) = call(&fake, &gate, dir.path(), SystemTime::now(), "/api/dl/items", "rank=mid");
+        assert_eq!(body["items"], json!([]));
     }
 
     #[test]

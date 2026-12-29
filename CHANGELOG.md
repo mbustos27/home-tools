@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.8.0
+
+- **Shop Hub: one Deadlines list.** Return windows and warranties from your orders stand with trials, renewals and bills from email, each
+  return once. Marking one done marks the other too.
+- **Email deadlines close by themselves** when a return, trial or renewal date has passed, or when a later email says the bill was
+  charged. A bill that is only late stays open. A closed one can be opened again.
+- **Budget:** each category of a month next to its average, a line for the whole year, bills and pay on the days still to come, how the
+  weekly number is worked out line by line, and a bar at the bottom of a phone that jumps between the parts of the page.
+- **Budget's shopping list:** one row for each item, with a total. The arrow opens its stores, its name and the way to remove it.
+- **Lane Check:** a list of Deadlock's items, the last lookups, and one window however often it is opened.
+- **Drives:** says when the drop history's own file is damaged or a Windows log was cleared. Looking at the page writes nothing.
+
 ## 0.7.0
 
 - **10 tools instead of 14.** Library, Museum Wing, Reddit Search and Broadcast are no longer part of the package: they need extra setup,

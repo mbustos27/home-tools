@@ -169,6 +169,10 @@ impl Statics {
     pub fn champion(&self, id: i64) -> String {
         name_of(&self.champions, id)
     }
+    /// The champion's name, or None for an id the files do not list.
+    pub fn champion_known(&self, id: i64) -> Option<&str> {
+        self.champions.get(&id).map(String::as_str)
+    }
     /// The lowercase short name used in web addresses; letters and digits only.
     pub fn alias(&self, id: i64) -> Option<String> {
         self.aliases.get(&id).filter(|a| !a.is_empty() && a.chars().all(|c| c.is_ascii_alphanumeric())).cloned()
@@ -339,6 +343,7 @@ pub mod tests {
         assert_eq!(s.style(8400), "Resolve");
         assert_eq!(s.spell(14), "Ignite");
         assert_eq!(s.perk(1), "#1");
+        assert_eq!((s.champion_known(266), s.champion_known(1)), (Some("Aatrox"), None));
     }
 
     #[test]

@@ -4,15 +4,17 @@ League of Legends and Deadlock in one small window.
 
 A small window that sits next to the game. For League of Legends: rune pages
 and summoner spells in champion select, scouting of both teams in game,
-and player lookup. For Deadlock: a hero tier list, hero pages, your
-profile and player search.
+and player lookup. For Deadlock: a hero tier list, hero pages, an item
+list, your profile and player search.
 
 One small native program with a window of its own. Nothing is bundled:
 the window is drawn by the Edge (or Chrome) already on the computer, and
 closing it frees that memory while lane-check keeps watching for either
 game to start. The window opens by itself when the League client or
-Deadlock starts. Double-click the program again to bring it back; the
-Quit button stops lane-check.
+Deadlock starts. While lane-check runs, its icon sits in the notification
+area (next to the clock): click it, or double-click the program again, to
+bring the window back; there is only ever one window. The Quit button in the window, or Quit in the
+icon's right-click menu, stops lane-check.
 
 ## What it does
 
@@ -30,7 +32,10 @@ Quit button stops lane-check.
 - **Live game:** from the loading screen on, both teams with each
   player's rank, ranked record, last 20 games and record on the champion
   they are playing. Click a name for their match list.
-- **Player lookup:** rank and the last 20 matches for any Riot ID.
+- **Player lookup:** rank and the last 20 matches for any Riot ID. The
+  last 6 Riot IDs looked up stay under the box as buttons, each with a
+  remove button; they are kept in the window's own storage on this
+  computer.
 - **Links** to the champion's build and counters pages.
 - Your own profile and match list show by themselves when nothing else
   is going on.
@@ -44,7 +49,12 @@ Quit button stops lane-check.
   in-game build browser.
 - **Your profile:** the Steam account signed in on this computer is
   found by itself: rank, match history and your record per hero.
-- **Player search:** by name or Steam ID.
+- **Items:** every shop item with its category (weapon, vitality,
+  spirit), tier and cost, win rate, pick rate (the share of players who
+  bought it) and matches over the last 30 days, for the same rank choice
+  as the tier list. Filter by category, sort by any column.
+- **Player search:** by name or Steam ID. The last 6 players opened stay
+  under the box as buttons, as on the League side.
 - Numbers come from the free community API at api.deadlock-api.com,
   cached for an hour. Deadlock has no local API, so builds cannot be put
   into the game and there is no live scouting.
@@ -96,12 +106,23 @@ set is about 8 MB.
 League rune data (about 0.7 MB of JSON) loads when the League client
 starts and is dropped when it closes.
 
+The notification area icon is one more thread, asleep inside Windows
+until the icon is clicked: no timer, nothing polled. Measured 2026-12-26
+on a debug build, both games closed, a minute after the start: 1.4 MB
+working set with or without the icon, 2.2 MB private with it and 1.8 MB
+without, 11 threads with it and 10 without. `tray = false` leaves the
+thread out altogether.
+
 ## What it touches
 
 League of Legends:
 
 - Reads the client's lockfile at run time to talk to the client on
   127.0.0.1. The token stays in memory; it is never logged or saved.
+- While a lockfile is there, checks every 3 seconds that the client
+  which wrote it still runs, by its process number in the list of
+  processes. A lockfile left behind by a client that crashed counts as
+  "client closed", not as a client that is forever starting.
 - Fetches five public data files from CommunityDragon at most once a
   day, and each icon once.
 - Writes to the client: your rune page and summoner spells in champion
@@ -125,6 +146,9 @@ Both:
   folder. The page itself loads nothing from outside this computer.
 - `autostart on` adds one value named `lane-check` to your per-user Run
   key; `autostart off` removes it.
+- One icon in the notification area while it runs, taken away when it
+  stops. Nothing is installed for it and there is no icon file: the
+  picture is drawn by the program.
 - No Riot or Steam password, no API key, no game memory, nothing in
   either game.
 
@@ -138,6 +162,7 @@ league_dir = "<League of Legends install folder>"
 auto_apply = true        # League: apply the first rune page on lock-in
 open_with_game = true    # open the window when the League client or Deadlock starts
 own_window = true        # false: a tab in your normal browser
+tray = true              # false: no icon in the notification area
 ```
 
 `open_with_client`, the earlier name of `open_with_game`, still works.

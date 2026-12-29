@@ -280,6 +280,14 @@ fn next_ledger_state(prev: Option<LedgerState>, c: &jbod_sys::native::Capture, n
             (n.oldest_rid, n.newest_rid) = (old.oldest_rid, old.newest_rid);
         }
     }
+    // a log found cleared starts a new life now: what was kept before it no longer says where to read from (`drops::cursors`); otherwise the life carries over
+    for n in channels.iter_mut() {
+        n.life_from_epoch = if c.notes.iter().any(|g| g.chan == n.name && g.kind == "reset") {
+            now
+        } else {
+            prev.as_ref().and_then(|p| p.channels.iter().find(|o| o.name == n.name)).map(|o| o.life_from_epoch).unwrap_or(0)
+        };
+    }
     let first = prev.as_ref().map(|p| p.first_capture_epoch).filter(|e| *e > 0).unwrap_or(now);
     let (covered, covered_at) = match prev {
         Some(p) if p.covered_from_epoch.is_some() => (p.covered_from_epoch, p.covered_from_at),
@@ -314,9 +322,10 @@ fn drops_into(
     now_epoch: i64,
 ) -> DropsRun {
     use drops::{LedgerStatus, LiveStatus};
-    let loaded = store::load_drops();
+    let loaded = store::load_drops(keep);
     let dir = drops::Directory::build(&fleet.drives, live);
     let known = loaded.known;
+    let bad_lines = loaded.bad_lines;
     let (mut events, mut status, warnings) = (loaded.events, loaded.status, loaded.warnings);
     let mut run = DropsRun::default();
     let mut fresh: Vec<LedgerEvent> = Vec::new();
@@ -393,6 +402,7 @@ fn drops_into(
         dock: &dock,
         list_days,
         list_max: if list_days > drops::REPEAT_DAYS { 500 } else { 30 },
+        bad_lines,
     });
     view.ledger_events = stored;
     // a failed-write finding is cleared by an acknowledgement (or by a later Copy Guardian scan, which `analyze` already applied)
@@ -634,6 +644,9 @@ fn run(cli: Cli) -> Result<Exit, String> {
                 jbod_core::types::SourceInfo::failed(p.clone())
             } else if !refused.is_empty() {
                 jbod_core::types::SourceInfo::failed(format!("{} could not be read", refused.join(", ")))
+            } else if let Some(f) = fleet.drops.findings.iter().find(|f| f.code == Code::DropHistoryUnavailable && f.subject == "partial") {
+                // lines of the ledger that could not be read: the history was not read in full
+                jbod_core::types::SourceInfo::failed(f.text.clone())
             } else if fleet.drops.state == "kept" || fleet.drops.state == "stale" {
                 jbod_core::types::SourceInfo::ok(fleet.drops.detail.clone())
             } else {
@@ -880,10 +893,16 @@ fn run(cli: Cli) -> Result<Exit, String> {
                 } else {
                     println!("Moved {moved} unreadable line(s) to drops.bad.jsonl; {kept} line(s) stay in drops.jsonl.");
                 }
+                let stamp = sources::stamp(localtime::now_local());
+                if let Some(name) = store::repair_drops_state(localtime::now_utc_epoch(), &stamp).map_err(|e| e.to_string())? {
+                    println!(
+                        "drops-state.json could not be read: set aside as {name}, and a new one started from drops.jsonl. Where each log had been read through, and the holes it recorded, are not known any more: the history says so."
+                    );
+                }
             }
             if compact {
-                let name = format!("drops.precompact-{}.jsonl", sources::stamp(localtime::now_local()).get(..10).unwrap_or("backup"));
-                let st = store::compact_drops(&name).map_err(|e| e.to_string())?;
+                let wanted = format!("drops.precompact-{}.jsonl", sources::stamp(localtime::now_local()).get(..10).unwrap_or("backup"));
+                let (st, name) = store::compact_drops(&wanted).map_err(|e| e.to_string())?;
                 if st.runs == 0 {
                     println!("drops.jsonl has no run of {} or more identical events; nothing was changed.", drops::COMPACT_MIN_RUN);
                 } else {
@@ -1160,7 +1179,7 @@ fn doctor_checks(write_probe: bool) -> Vec<jbod_core::doctor::Check> {
     });
     checks.extend([doctor::heartbeat(last.as_ref(), 4.0), doctor::history_lines(&history)]);
     // the drop ledger: without it a dock that dropped last week is gone from the circular Windows log
-    let ledger = store::load_drops();
+    let ledger = store::load_drops(false);
     checks.push(doctor::drop_ledger(&ledger.status, now_epoch));
     // which program is running: a debug build is not what a scheduled task should point at
     let hooked = std::env::var(jbod_sys::hooks::PROGRAM).ok().filter(|p| !p.is_empty());

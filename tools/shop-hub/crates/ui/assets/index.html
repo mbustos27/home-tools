@@ -76,7 +76,7 @@
         <div id="home-problems" class="block-body"></div>
       </section>
       <section class="block" aria-labelledby="h-closing">
-        <h3 id="h-closing"><span class="glyph" aria-hidden="true">&#9719;</span> Closing within 7 days</h3>
+        <h3 id="h-closing"><span class="glyph" aria-hidden="true">&#9719;</span> Due this week</h3>
         <div id="home-closing" class="block-body"></div>
       </section>
       <section class="block" aria-labelledby="h-prices">
@@ -197,28 +197,14 @@
   <!-- DEADLINES -->
   <section id="panel-deadlines" class="panel" role="tabpanel" aria-labelledby="tab-deadlines" hidden>
     <div class="panel-head">
-      <h2>Returns and warranties</h2>
+      <h2>Deadlines</h2>
       <p class="stamp" id="stamp-deadlines"></p>
     </div>
-    <div class="card form-row">
-      <label>Due within
-        <select id="days-pick">
-          <option value="14">14 days</option>
-          <option value="30" selected>30 days</option>
-          <option value="90">90 days</option>
-          <option value="365">1 year</option>
-        </select>
-      </label>
-    </div>
-    <p class="muted small"><span class="pill est">Estimated</span> means the date comes from the order date or the store's holiday return dates. It can move when the delivery date arrives.</p>
+    <p class="muted small">Returns and warranties from your orders; trials, renewals and bills from your email. <span class="pill est">Estimated</span> means the date comes from the order date or the store's usual return window, so it can move.</p>
     <p id="stale-deadlines" class="stale-note" role="status" hidden></p>
-    <p id="deadlines-count" class="count-line" role="status"></p>
-    <ul id="deadlines-list" class="rows"></ul>
-    <h2 id="mail-title">From your email</h2>
-    <p class="muted small">Returns, trials, renewals, bills and failed payments, with every date.</p>
     <p id="stale-mail" class="stale-note" role="status" hidden></p>
-    <p id="mail-count" class="count-line" role="status" tabindex="-1"></p>
-    <div id="mail-list"></div>
+    <p id="deadlines-count" class="count-line" role="status" tabindex="-1"></p>
+    <div id="deadlines-list"></div>
   </section>
 
   <!-- ALERTS -->

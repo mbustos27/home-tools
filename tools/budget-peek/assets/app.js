@@ -34,7 +34,10 @@ function billIcon(l) {
 function month(b) {
   // Whole dollars that add up: what is left is never rounded up.
   const plan = Math.floor(b.left_month_cents / 100), pay = Math.floor(b.monthly_pay_cents / 100), s = b.spending;
-  $("month-sub").textContent = `An average month: ${F0.format(pay)} of pay, ${F0.format(pay - plan)} of bills, ${F0.format(plan)} left for everyday spending.`;
+  // The months that are over say what everyday spending really took.
+  const u = S.usual, spent = u && Math.round(u.everyday_cents / 100), rest = plan - spent;
+  sums($("month-sub"), [["Pay in an average month", pay * 100], ["Bills", (plan - pay) * 100], ["Left for everyday spending", plan * 100, true],
+    ...(u ? [[`Spent, average of ${u.months} months`, -spent * 100], [rest < 0 ? "Over the plan" : "Under the plan", Math.abs(rest) * 100, true]] : [])]);
   const row = (name, cents, limit) => {
     const n = Math.round(cents / 100);
     return { name, n, limit, tag: n > limit ? `${F0.format(n - limit)} over the plan` : "" };
@@ -64,6 +67,13 @@ function month(b) {
 }
 
 /** The last charge of each subscription, and what changed, from this month's and last month's purchases. */
+/** The day after a date, which is the first of the next month when the date ends one. */
+function day1(iso) {
+  const d = new Date(iso + "T12:00:00");
+  d.setDate(d.getDate() + 1);
+  return d.toLocaleDateString("en-CA");
+}
+
 function subscriptions(b) {
   const s = b.spending, by = new Map();
   const sub = (x) => /^subscriptions?$/i.test(x.category) && x.cents > 0;
@@ -78,12 +88,18 @@ function subscriptions(b) {
     const d = old.length === 1 && now.length === 1 ? last.cents - old[0].cents : 0;
     // A charge in the first days of a month can be the one that fell just before last month.
     const fresh = whole && !old.length && Number(last.date.slice(8)) > 3;
-    return { last, up: d > 0 || fresh, note: d ? `${exact(Math.abs(d))} ${d > 0 ? "more" : "less"} than in ${month}` : fresh ? `no charge in ${month}` : "" };
+    return { last, times: (now.length ? now : old).length, due: !now.length, up: d > 0 || fresh, note: d ? `${exact(Math.abs(d))} ${d > 0 ? "more" : "less"} than in ${month}` : fresh ? `no charge in ${month}` : "" };
   }).sort((x, y) => y.last.cents - x.last.cents);
   const changed = rows.filter((x) => x.up).length;
   $("subs-box").hidden = !rows.length;
+  // Two months are only told apart when all of the last one is here.
+  $("subs-sum").hidden = !whole || !rows.length;
+  if (whole) {
+    const sum = (p) => p.purchases.filter((x) => /^subscriptions?$/i.test(x.category)).reduce((n, x) => n + x.cents, 0), here = monthName(day1(before.to)), due = rows.filter((x) => x.due);
+    $("subs-sum").textContent = `${exact(sum(s.periods[2]))} so far in ${here}, ${exact(sum(before))} in ${month}.${due.length ? ` ${due.length} charged in ${month} ${due.length === 1 ? "has" : "have"} no charge in ${here} yet, ${exact(due.reduce((n, x) => n + x.last.cents, 0))}.` : ""}`;
+  }
   fold($("subs-h"), "Subscriptions", `${rows.length}, ${changed ? "" : "last charges "}${dollars(rows.reduce((n, x) => n + x.last.cents, 0))}${changed ? `, ${changed} new or higher` : ""}`);
-  $("subs").replaceChildren(...rows.map(({ last: x, note, up }) => el("li", { class: "buy" }, el("span", { class: "chip", "aria-hidden": "true", text: calm(x.name).slice(0, 1) }), el("span", {}, calm(x.name), " ", el("span", { class: "tag", text: `last charge ${day(x.date)}` }),
+  $("subs").replaceChildren(...rows.map(({ last: x, times, note, up }) => el("li", { class: "buy" }, el("span", { class: "chip", "aria-hidden": "true", text: calm(x.name).slice(0, 1) }), el("span", {}, calm(x.name), " ", el("span", { class: "tag", text: `last charge ${day(x.date)}${times > 1 ? `, ${times} in ${monthName(x.date)}` : ""}` }),
     note ? el("span", { class: "tag line" + (up ? " up" : ""), text: note }) : null), el("span", { class: "num", text: exact(x.cents) }))));
 }
 
@@ -93,14 +109,18 @@ function away(iso) {
   return n === 0 ? "today" : n === 1 ? "tomorrow" : `in ${n} days`;
 }
 
+/** What is dated from today on, soonest first. The next paycheck stands among the bills, so what comes before it and after it shows. */
+function ahead(b) {
+  const now = today(), pay = b.payday ? [{ date: b.payday.date, line: "Paycheck", cents: b.weekly_pay_cents, pay: true }] : [];
+  return [...pay, ...b.upcoming].filter((u) => u.date >= now).sort((x, y) => x.date.localeCompare(y.date));
+}
+
 function soon(b) {
-  const now = today();
-  // The next paycheck stands among the bills, so what comes before it and after it shows.
-  const pay = b.payday && b.payday.date >= now ? [{ date: b.payday.date, line: "Paycheck", cents: b.weekly_pay_cents, pay: true }] : [];
-  capped($("soon"), [...pay, ...b.upcoming].filter((u) => u.date >= now).sort((x, y) => x.date.localeCompare(y.date)).map((u) =>
+  const all = ahead(b);
+  capped($("soon"), all.map((u) =>
     el("li", {}, el("time", { datetime: u.date, class: u.pay ? "tile pay" : "tile" }, day(u.date).split(" ")[0], " ", el("b", { text: day(u.date).split(" ")[1] })),
       el("span", {}, u.line, " ", el("span", { class: "tag", text: away(u.date) + (u.pay ? (b.season ? ", the usual amount" : ", the average amount") : "") })),
-      el("span", { class: u.pay ? "num pay" : "num", text: `${u.pay ? "+" : ""}${exact(u.cents)}` }))), 3 + pay.length, "No dated bills.");
+      el("span", { class: u.pay ? "num pay" : "num", text: `${u.pay ? "+" : ""}${exact(u.cents)}` }))), 3 + all.filter((u) => u.pay).length, "No dated bills.");
   subscriptions(b);
   const p = b.payoff;
   if (!p) return void ($("payoff-end").textContent = "");
@@ -328,6 +348,25 @@ async function refresh() {
   }
 }
 
+/** The "Who owes you" page, with the look this one has now. It is on another port, so it cannot read the settings kept here. */
+const paybackAt = (url) => `${url}?${new URLSearchParams({ back: location.port, theme: localStorage.getItem("budget-peek.theme") || "system", size: localStorage.getItem("budget-peek.size") || "normal", hide: S.hide ? "1" : "" })}`;
+
+/** The bar at the bottom of a phone: each button goes to its card, and the card on screen is marked. */
+function tabBar() {
+  const all = [...$("tabs").children], mark = (id) => { for (const b of all) if (b.dataset.to === id) b.setAttribute("aria-current", "true"); else b.removeAttribute("aria-current"); };
+  const see = new IntersectionObserver((seen) => { for (const s of seen) if (s.isIntersecting) mark(s.target.id); }, { rootMargin: "-30% 0px -69% 0px" });
+  for (const b of all) {
+    const card = $(b.dataset.to), behavior = matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth";
+    see.observe(card);
+    b.addEventListener("click", () => {
+      if (b === all[0]) scrollTo({ top: 0, behavior }); else card.scrollIntoView({ block: "start", behavior });
+      const h = card.querySelector("h2");
+      h.tabIndex = -1;
+      h.focus({ preventScroll: true });
+    });
+  }
+}
+
 /* ---------- prefs, same keys and choices as the other windows ---------- */
 
 function applyPrefs() {
@@ -357,6 +396,7 @@ document.addEventListener("DOMContentLoaded", () => {
     $("hide-word").textContent = on ? "Show" : "Hide";
     if (S.view && S.view.budget) { const back = keepFocus(); paint(S.view.budget); back(); }
   };
+  tabBar();
   $("hide").addEventListener("click", () => { kept("hide", S.hide ? "" : "1"); hide(!S.hide); });
   hide(kept("hide") === "1");
   swipes();
@@ -365,7 +405,7 @@ document.addEventListener("DOMContentLoaded", () => {
   $("open-payback").addEventListener("click", async () => {
     try {
       const { url } = await api("POST", "/api/payback");
-      location.href = url + "?back=" + location.port;
+      location.href = paybackAt(url);
     } catch (e) { status(e.message, true); }
   });
   $("close").addEventListener("click", async () => {

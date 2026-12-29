@@ -47,7 +47,7 @@
   <div id="out" hidden>
     <p id="short" class="short-note" hidden></p>
     <div class="row hero-row">
-      <section class="card hero" aria-labelledby="hero-h">
+      <section class="card hero" aria-labelledby="hero-h" id="hero">
         <svg class="scene" viewBox="0 18 360 206" preserveAspectRatio="xMidYMax slice" aria-hidden="true">
           <defs>
             <linearGradient id="sky" gradientUnits="userSpaceOnUse" x1="0" y1="0" x2="0" y2="250"><stop class="sky-a" offset="0"/><stop class="sky-b" offset=".62"/><stop class="sky-c" offset="1"/></linearGradient>
@@ -56,6 +56,7 @@
           </defs>
           <rect x="-400" y="-600" width="1160" height="850" fill="url(#sky)"/>
           <g class="stars"><circle cx="22" cy="44" r="1.6"/><circle cx="58" cy="78" r="1.2"/><circle cx="84" cy="30" r="1.8"/><circle cx="128" cy="24" r="1.1"/><circle cx="246" cy="26" r="1.4"/><circle cx="282" cy="62" r="1.8"/><circle cx="318" cy="34" r="1.2"/><circle cx="342" cy="88" r="1.5"/><circle cx="36" cy="112" r="1.1"/><circle cx="-30" cy="60" r="1.5"/><circle cx="392" cy="52" r="1.6"/><circle cx="110" cy="-20" r="1.5"/><circle cx="210" cy="-46" r="1.8"/><circle cx="300" cy="-30" r="1.2"/><circle cx="40" cy="-60" r="1.5"/></g>
+          <g class="rockets"><g transform="translate(50 86) scale(1)"><path d="M7 0 19 0M6.1 3.5 16.5 9.5M3.5 6.1 9.5 16.5M0 7 0 19M-3.5 6.1 -9.5 16.5M-6.1 3.5 -16.5 9.5M-7 0 -19 0M-6.1 -3.5 -16.5 -9.5M-3.5 -6.1 -9.5 -16.5M-0 -7 -0 -19M3.5 -6.1 9.5 -16.5M6.1 -3.5 16.5 -9.5"/></g><g transform="translate(314 82) scale(1.15)"><path d="M7 0 19 0M6.1 3.5 16.5 9.5M3.5 6.1 9.5 16.5M0 7 0 19M-3.5 6.1 -9.5 16.5M-6.1 3.5 -16.5 9.5M-7 0 -19 0M-6.1 -3.5 -16.5 -9.5M-3.5 -6.1 -9.5 -16.5M-0 -7 -0 -19M3.5 -6.1 9.5 -16.5M6.1 -3.5 16.5 -9.5"/></g><g transform="translate(272 60) scale(.7)"><path d="M7 0 19 0M6.1 3.5 16.5 9.5M3.5 6.1 9.5 16.5M0 7 0 19M-3.5 6.1 -9.5 16.5M-6.1 3.5 -16.5 9.5M-7 0 -19 0M-6.1 -3.5 -16.5 -9.5M-3.5 -6.1 -9.5 -16.5M-0 -7 -0 -19M3.5 -6.1 9.5 -16.5M6.1 -3.5 16.5 -9.5"/></g><g transform="translate(88 58) scale(.65)"><path d="M7 0 19 0M6.1 3.5 16.5 9.5M3.5 6.1 9.5 16.5M0 7 0 19M-3.5 6.1 -9.5 16.5M-6.1 3.5 -16.5 9.5M-7 0 -19 0M-6.1 -3.5 -16.5 -9.5M-3.5 -6.1 -9.5 -16.5M-0 -7 -0 -19M3.5 -6.1 9.5 -16.5M6.1 -3.5 16.5 -9.5"/></g></g>
           <g class="sun"><rect x="100" y="30" width="160" height="164" fill="url(#sun)" mask="url(#stripes)"/></g>
           <path class="hill-a" d="M-400 178q90-40 190-8t180-16q70-34 150 6t150-12q80-36 170 4t320-8v110H-400z"/>
           <path class="hill-b" d="M-400 214q160-34 330-12t300-14q120-22 240 10t290-4v60H-400z"/>
@@ -81,6 +82,7 @@
           <ellipse class="pig-ink sleepy" cx="100" cy="129" rx="4" ry="3.5"/>
           <g class="wear winter"><g transform="translate(0 3)"><path class="knit" d="M37 118q63 33 126 0l2 9q-65 36-130 0z"/><path class="knit" d="M126 135l13-4 7 23-13 4z"/><path class="weave" d="M57 129l-3 8M78 134l-1 9M100 136v8M131 149l12-4"/></g>
             <g transform="rotate(-24 52 34)"><path class="knit" d="M32 38q0-27 20-27t20 27z"/><rect class="weave-fill" x="28" y="34" width="48" height="10" rx="5"/><circle class="weave-fill" cx="52" cy="9" r="6.5"/></g></g>
+          <g class="wear party" transform="translate(6 8) rotate(-31 52 34)"><path class="party-hat" d="M31 38 52-14l21 52q-21 8-42 0z"/><path class="party-band" d="M46.5-1 60.5 7M41.5 12 66 22M36 26l31 13"/><path class="party-rim" d="M31 38 52-14l21 52q-21 8-42 0z"/><circle class="straw" cx="52" cy="-15" r="6.5"/></g>
           <g class="wear spring" transform="translate(50 40)"><g class="petal"><circle cy="-8" r="6.5"/><circle cx="7.6" cy="-2.5" r="6.5"/><circle cx="4.7" cy="6.5" r="6.5"/><circle cx="-4.7" cy="6.5" r="6.5"/><circle cx="-7.6" cy="-2.5" r="6.5"/></g><circle class="straw" r="5"/></g>
           <g class="wear summer" transform="rotate(-24 52 34)"><path class="straw" d="M34 37q0-23 18-23t18 23z"/><path class="knit" d="M34 31h36v7H34z"/><ellipse class="straw" cx="52" cy="39" rx="31" ry="5.5"/></g>
           <g class="wear autumn" transform="translate(50 40) rotate(-30)"><path class="leaf" d="M0 14Q-17 2 0-19 17 2 0 14z"/><path class="weave" d="M0 19V-10M0 5l-6-5M0 5l6-5"/></g>
@@ -91,7 +93,7 @@
           <h2 id="hero-h">Left each week</h2>
           <p id="left" class="figure"></p>
           <div id="meter" hidden>
-            <div class="meter" aria-hidden="true"><i></i></div>
+            <div class="meter" aria-hidden="true"><i></i><b id="week-mark"></b></div>
             <p class="ends"><span id="meter-spent"></span><span id="meter-of"></span></p>
           </div>
           <p id="per-day" class="per-day" hidden></p>
@@ -104,7 +106,7 @@
             <p id="try-later" role="status"></p>
           </div>
           <p id="pot-line" class="payday" hidden></p>
-          <details id="how" class="fold"><summary><span>How this is worked out</span></summary><p id="how-text" class="muted"></p></details>
+          <details id="how" class="fold"><summary><span>How this is worked out</span></summary><dl id="how-rows" class="how"></dl></details>
         </div>
       </section>
       <div class="side">
@@ -125,6 +127,7 @@
         </details>
         <details id="subs-box" class="fold">
           <summary id="subs-h">Subscriptions</summary>
+          <p id="subs-sum" class="muted small" hidden></p>
           <ul id="subs" class="rows"></ul>
         </details>
       </section>
@@ -180,10 +183,14 @@
           <div id="weekdays" class="weekdays" aria-hidden="true" hidden><span>S<i>un</i></span><span>M<i>on</i></span><span>T<i>ue</i></span><span>W<i>ed</i></span><span>T<i>hu</i></span><span>F<i>ri</i></span><span>S<i>at</i></span></div>
           <div id="days" class="days" role="slider" tabindex="0" aria-label="Everyday spending per day"></div>
           <p id="day-line" class="muted small" hidden></p>
+          <p id="day-facts" class="muted small" hidden></p>
+          <p id="day-ahead" class="muted small" hidden></p>
           <details id="tosort-box" class="fold" hidden><summary id="tosort-h"></summary><ul id="tosort" class="rows"></ul></details>
+        </div>
+        <div>
           <div class="card-top day-top"><h3 id="day-pick" class="day-pick" tabindex="-1"></h3><button type="button" id="find-open" class="quiet">Find</button></div>
           <label id="find-box" class="find" hidden>Find a purchase<input id="find" type="search" autocomplete="off" spellcheck="false" enterkeyhint="search"></label>
-          <p id="day-hint" class="muted small"></p>
+          <div class="hint-row"><p id="day-hint" class="muted small"></p><button type="button" id="big" class="see">Largest first</button></div>
           <ul id="day-list" class="rows"></ul>
           <p id="sorted" class="small" role="status"></p>
         </div>
@@ -201,7 +208,7 @@
       </details>
       <details id="plan-box" class="fold" hidden>
         <summary id="month-h"><span>The plan for a month</span></summary>
-        <p id="month-sub" class="muted"></p>
+        <dl id="month-sub" class="how"></dl>
         <ul id="plan" class="plan"></ul>
         <p id="pot-empty" class="muted small" hidden></p>
       </details>
@@ -215,6 +222,12 @@
       <ul id="pot-rows" class="plan"></ul>
       <p id="pot-foot" class="muted small"></p>
     </details>
+    <nav id="tabs" class="tabs" aria-label="Parts of this page">
+      <button type="button" data-to="hero" aria-current="true"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12.500a7 5.500 0 0 1 7-5.500h3l3.500-2v3.500c1 .8 1.500 1.500 2 2.500h1.500v4h-2c-.6 1-1.200 1.500-2 2V20h-3v-1.500h-4V20H7v-2.500c-2-1.200-3-3-3-5zM10 10h3.500"/></svg>This week</button>
+      <button type="button" data-to="soon-card"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4.500 6.500h15V20h-15zM4.500 10.500h15M8.500 4v4M15.500 4v4"/></svg>Coming up</button>
+      <button type="button" data-to="list-card"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 7h11M9 12h11M9 17h11M4.500 7h.01M4.500 12h.01M4.500 17h.01"/></svg>List</button>
+      <button type="button" data-to="spend"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 20v-7M10 20V9M15 20v-5M20 20V5"/></svg>Spending<span id="tab-count" class="count" hidden></span></button>
+    </nav>
   </div>
 </main>
 <dialog id="settings" class="settings" aria-labelledby="settings-h">

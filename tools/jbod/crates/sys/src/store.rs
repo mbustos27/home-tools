@@ -297,29 +297,37 @@ pub struct DropsLoaded {
     pub status: LedgerStatus,
     /// Lines of drops.jsonl that could not be read (counted, never silently dropped).
     pub warnings: Vec<String>,
+    /// How many lines of drops.jsonl could not be read: the history is partial while there are any.
+    pub bad_lines: usize,
     /// The size of drops.jsonl when it was read and the keys it holds: a writer that finds the file the same size need not read it again.
     pub known: Option<(u64, LedgerIndex)>,
+}
+
+/// One line of the ledger as an event, or None when it cannot be read: not JSON of an event, or an event with no log, record id or time. Every reader and writer of the ledger uses this one rule.
+fn ledger_line(line: &str) -> Option<LedgerEvent> {
+    serde_json::from_str::<LedgerEvent>(line).ok().filter(|e| !e.chan.is_empty() && e.rid != 0 && e.epoch != 0)
 }
 
 fn parse_ledger(text: &str) -> (Vec<LedgerEvent>, usize) {
     let (mut events, mut bad) = (Vec::new(), 0usize);
     let mut seen = std::collections::BTreeSet::new();
     for line in text.lines().filter(|l| !l.trim().is_empty()) {
-        match serde_json::from_str::<LedgerEvent>(line) {
-            Ok(e) if !e.chan.is_empty() && e.rid != 0 && e.epoch != 0 => {
+        match ledger_line(line) {
+            Some(e) => {
                 if seen.insert(e.key()) {
                     events.push(e);
                 }
             }
-            _ => bad += 1,
+            None => bad += 1,
         }
     }
     (events, bad)
 }
 
-/// What is in the ledger. Neither file: no capture was ever made (`Missing`). A file that cannot be read or understood is `Unreadable` and a copy of a damaged state file is kept aside.
-pub fn load_drops() -> DropsLoaded {
-    let none = |status| DropsLoaded { events: Vec::new(), status, warnings: Vec::new(), known: None };
+/// What is in the ledger. Neither file: no capture was ever made (`Missing`). A file that cannot be read or understood is `Unreadable`. Only a caller that is about to write the ledger
+/// (`for_writing`: `watch`, `drops`) keeps a copy of a damaged state file aside; a read-only view (`status`, `explain`, `doctor`, `drops --no-capture`, the window) writes nothing.
+pub fn load_drops(for_writing: bool) -> DropsLoaded {
+    let none = |status| DropsLoaded { events: Vec::new(), status, warnings: Vec::new(), bad_lines: 0, known: None };
     let text = match read_text(&drops_path()) {
         Ok(t) => Some(t),
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => None,
@@ -330,8 +338,11 @@ pub fn load_drops() -> DropsLoaded {
         Ok(t) => match serde_json::from_str::<LedgerState>(&t) {
             Ok(s) => Some(s),
             Err(e) => {
-                keep_aside(&state_path);
-                return none(LedgerStatus::Unreadable(format!("drops-state.json is damaged ({e}); a copy was kept as drops-state.json.damaged")));
+                let kept = for_writing && keep_aside(&state_path);
+                return none(LedgerStatus::Unreadable(format!(
+                    "drops-state.json is damaged ({e}){}; `jbod drops --repair` sets it aside and starts a new one from drops.jsonl",
+                    if kept { "; a copy was kept as drops-state.json.damaged" } else { "" }
+                )));
             }
         },
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => None,
@@ -362,7 +373,7 @@ pub fn load_drops() -> DropsLoaded {
         }
     });
     let known = Some((text.len() as u64, LedgerIndex::new(&events)));
-    DropsLoaded { events, status: LedgerStatus::Present(state), warnings, known }
+    DropsLoaded { events, status: LedgerStatus::Present(state), warnings, bad_lines: bad, known }
 }
 
 /// Append the events that are not in the ledger yet (by log, record id and time), under a lock, then record the capture in `drops-state.json`. Returns how many lines were added.
@@ -431,13 +442,13 @@ pub fn repair_drops() -> Result<(usize, usize), StoreError> {
     let (mut good, mut bad) = (Vec::new(), Vec::new());
     let mut seen = std::collections::BTreeSet::new();
     for line in text.lines().filter(|l| !l.trim().is_empty()) {
-        match serde_json::from_str::<LedgerEvent>(line) {
-            Ok(e) if !e.chan.is_empty() && e.rid != 0 && e.epoch != 0 => {
+        match ledger_line(line) {
+            Some(e) => {
                 if seen.insert(e.key()) {
                     good.push(line.to_string());
                 }
             }
-            _ => bad.push(line.to_string()),
+            None => bad.push(line.to_string()),
         }
     }
     if bad.is_empty() {
@@ -451,30 +462,93 @@ pub fn repair_drops() -> Result<(usize, usize), StoreError> {
     Ok((good.len(), bad.len()))
 }
 
-/// Collapse long runs of identical events (`drops::compact`) under the lock. The whole ledger is first copied to `backup_name` beside it (never over an existing file), so the raw lines of a collapsed run
-/// can be had back. Returns what changed.
-pub fn compact_drops(backup_name: &str) -> Result<drops::CompactStats, StoreError> {
+/// The remedy for a damaged `drops-state.json`, under the lock the writers use: the file is set aside as it was (a new name each time, never written over), and a new state is started from the
+/// ledger's own lines, with one hole recorded: where each log was read through and the holes the old state recorded are not known any more, and the history does not claim them.
+/// Returns the name it was set aside as, or None when the state file reads (or there is none).
+pub fn repair_drops_state(now: i64, stamp: &str) -> Result<Option<String>, StoreError> {
+    let path = drops_path();
+    let _guard = lock(&path)?;
+    let state_path = drops_state_path();
+    let text = match read_text(&state_path) {
+        Ok(t) => t,
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(None),
+        Err(e) => return Err(io(&state_path)(e)),
+    };
+    if serde_json::from_str::<LedgerState>(&text).is_ok() {
+        return Ok(None);
+    }
+    let name = unused_name("drops-state.damaged.json");
+    write_new_synced(&home().join(&name), &text)?;
+    let events = match read_text(&path) {
+        Ok(t) => parse_ledger(&t).0,
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Vec::new(),
+        Err(e) => return Err(io(&path)(e)),
+    };
+    let captured: Vec<i64> = events.iter().map(|e| e.captured).filter(|c| *c > 0).collect();
+    let fresh = LedgerState {
+        v: 1,
+        first_capture_epoch: captured.iter().copied().min().unwrap_or(now),
+        last_capture_epoch: captured.iter().copied().max().unwrap_or(0),
+        covered_from_epoch: events.iter().map(|e| e.epoch).min(),
+        gaps: vec![drops::GapNote {
+            chan: "drops-state.json".to_string(),
+            at_epoch: now,
+            at: stamp.to_string(),
+            kind: "gap".to_string(),
+            detail: format!(
+                "drops-state.json could not be read and was set aside as {name}: where each Windows log had been read through, and the holes that state recorded, are not known here. The events in drops.jsonl are all kept."
+            ),
+        }],
+        ..Default::default()
+    };
+    write_atomic(&state_path, &(serde_json::to_string_pretty(&fresh).expect("state serialises") + "\n"))?;
+    Ok(Some(name))
+}
+
+/// Write `text` to a file that does not exist yet, whole and on disk before this returns: written beside it and synced, then linked into place, which fails rather than replace a file that is there.
+fn write_new_synced(path: &Path, text: &str) -> Result<(), StoreError> {
+    let dir = path.parent().unwrap_or_else(|| Path::new("."));
+    let nanos = SystemTime::now().duration_since(SystemTime::UNIX_EPOCH).map(|d| d.as_nanos()).unwrap_or(0);
+    let tmp = dir.join(format!("{}.{}.{}.tmp", path.file_name().and_then(|n| n.to_str()).unwrap_or("backup"), std::process::id(), nanos));
+    let written = (|| {
+        let mut f = fs::OpenOptions::new().write(true).create_new(true).open(&tmp)?;
+        f.write_all(text.as_bytes())?;
+        f.sync_all()?;
+        drop(f);
+        fs::hard_link(&tmp, path)
+    })();
+    let _ = fs::remove_file(&tmp);
+    written.map_err(io(path))
+}
+
+/// The first of `<stem>.jsonl`, `<stem>-2.jsonl`, `<stem>-3.jsonl`, ... that does not exist in the state folder.
+fn unused_name(backup_name: &str) -> String {
+    let (stem, ext) = backup_name.rsplit_once('.').map(|(s, e)| (s.to_string(), format!(".{e}"))).unwrap_or_else(|| (backup_name.to_string(), String::new()));
+    (1u32..).map(|n| if n == 1 { backup_name.to_string() } else { format!("{stem}-{n}{ext}") }).find(|n| !home().join(n).exists()).expect("an unused name")
+}
+
+/// Collapse long runs of identical events (`drops::compact`) under the lock. The whole ledger is first copied, synced, to a backup beside it named after `backup_name` (`-2`, `-3`, ... when one is
+/// there already: an earlier backup is never written over and never stands in for this one), so the raw lines of a collapsed run can be had back. Returns what changed and the backup's name.
+pub fn compact_drops(backup_name: &str) -> Result<(drops::CompactStats, String), StoreError> {
     let path = drops_path();
     let _guard = lock(&path)?;
     let text = match read_text(&path) {
         Ok(t) => t,
-        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(drops::CompactStats::default()),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok((drops::CompactStats::default(), String::new())),
         Err(e) => return Err(io(&path)(e)),
     };
     let (events, _) = parse_ledger(&text);
     let (kept, stats) = drops::compact(events);
     if stats.runs == 0 {
-        return Ok(stats);
+        return Ok((stats, String::new()));
     }
-    let backup = home().join(backup_name);
-    if !backup.exists() {
-        fs::write(&backup, &text).map_err(io(&backup))?;
-    }
-    // lines that cannot be read stay where they are: only `--repair` moves them
-    let mut lines: Vec<String> = text.lines().filter(|l| !l.trim().is_empty() && serde_json::from_str::<LedgerEvent>(l).is_err()).map(str::to_string).collect();
+    let name = unused_name(backup_name);
+    write_new_synced(&home().join(&name), &text)?;
+    // every line the ledger's reader rejects stays where it is: only `--repair` moves them
+    let mut lines: Vec<String> = text.lines().filter(|l| !l.trim().is_empty() && ledger_line(l).is_none()).map(str::to_string).collect();
     lines.extend(kept.iter().map(|e| serde_json::to_string(e).expect("an event serialises")));
     write_atomic(&path, &(lines.join("\n") + "\n"))?;
-    Ok(stats)
+    Ok((stats, name))
 }
 
 #[derive(Debug, Default, Serialize, Deserialize)]
@@ -1135,7 +1209,7 @@ mod tests {
     #[test]
     fn no_ledger_files_is_missing_and_never_an_empty_ledger() {
         in_temp(|_| {
-            let l = load_drops();
+            let l = load_drops(false);
             assert!(matches!(l.status, LedgerStatus::Missing) && l.events.is_empty());
         });
     }
@@ -1147,7 +1221,7 @@ mod tests {
             assert_eq!(append_drops(&first, state_at(1000)).unwrap(), 3, "a record id is only unique within one log: System 5 and Kernel 5 are two events");
             let again = [event("System", 6, 101), event("System", 7, 103), event("System", 7, 103)];
             assert_eq!(append_drops(&again, state_at(2000)).unwrap(), 1, "kept events are not added again, and a duplicate within one read counts once");
-            let l = load_drops();
+            let l = load_drops(false);
             assert_eq!(l.events.len(), 4);
             match l.status {
                 LedgerStatus::Present(s) => assert_eq!((s.first_capture_epoch, s.last_capture_epoch), (1000, 2000), "the first capture stays the first"),
@@ -1164,7 +1238,7 @@ mod tests {
         in_temp(|dir| {
             assert_eq!(append_drops(&[], state_at(10)).unwrap(), 0);
             assert!(dir.join("drops.jsonl").is_file(), "the state file must never stand without its ledger");
-            assert!(matches!(load_drops().status, LedgerStatus::Present(_)));
+            assert!(matches!(load_drops(false).status, LedgerStatus::Present(_)));
         });
     }
 
@@ -1172,16 +1246,19 @@ mod tests {
     fn a_state_file_with_no_ledger_is_unreadable_not_missing() {
         in_temp(|dir| {
             fs::write(dir.join("drops-state.json"), r#"{"v":1,"lastCaptureEpoch":5}"#).unwrap();
-            assert!(matches!(load_drops().status, LedgerStatus::Unreadable(_)), "captures were made and the ledger is gone");
+            assert!(matches!(load_drops(false).status, LedgerStatus::Unreadable(_)), "captures were made and the ledger is gone");
         });
     }
 
     #[test]
-    fn a_damaged_state_file_is_unreadable_and_a_copy_is_kept() {
+    fn a_damaged_state_file_is_unreadable_and_a_copy_is_kept_only_by_a_writer() {
         in_temp(|dir| {
             fs::write(dir.join("drops.jsonl"), "").unwrap();
             fs::write(dir.join("drops-state.json"), "{broken").unwrap();
-            assert!(matches!(load_drops().status, LedgerStatus::Unreadable(_)));
+            // a read-only view writes nothing, not even the copy
+            assert!(matches!(load_drops(false).status, LedgerStatus::Unreadable(_)));
+            assert!(!dir.join("drops-state.json.damaged").exists(), "a read-only view keeps nothing aside");
+            assert!(matches!(load_drops(true).status, LedgerStatus::Unreadable(_)));
             assert!(dir.join("drops-state.json.damaged").exists());
             assert_eq!(fs::read_to_string(dir.join("drops-state.json")).unwrap(), "{broken", "nothing was written over it");
         });
@@ -1195,7 +1272,7 @@ mod tests {
             text.push_str("{\"v\":1,\"chan\":\"Sys"); // a run killed in the middle of a write
             fs::write(dir.join("drops.jsonl"), &text).unwrap();
             append_drops(&[event("System", 2, 11)], state_at(2)).unwrap();
-            let l = load_drops();
+            let l = load_drops(false);
             assert_eq!(l.events.len(), 2, "the new event starts on a fresh line");
             assert_eq!(l.warnings.len(), 1, "{:?}", l.warnings);
             assert!(l.warnings[0].contains("1 line(s) of drops.jsonl could not be read") && l.warnings[0].contains("jbod drops --repair"));
@@ -1208,7 +1285,7 @@ mod tests {
             let mut e = event("System", 1, 10);
             e.captured = 777;
             fs::write(dir.join("drops.jsonl"), serde_json::to_string(&e).unwrap() + "\n").unwrap();
-            match load_drops().status {
+            match load_drops(false).status {
                 LedgerStatus::Present(s) => assert_eq!(s.last_capture_epoch, 777),
                 other => panic!("{other:?}"),
             }
@@ -1227,7 +1304,7 @@ mod tests {
                 .collect();
             let written: usize = handles.into_iter().map(|h| h.join().unwrap()).sum();
             assert_eq!(written, 40, "exactly one run wrote each event");
-            let l = load_drops();
+            let l = load_drops(false);
             assert_eq!((l.events.len(), l.warnings.len()), (40, 0), "no line is torn or doubled");
             assert_eq!(fs::read_to_string(dir.join("drops.jsonl")).unwrap().lines().count(), 40);
         });
@@ -1237,15 +1314,15 @@ mod tests {
     fn a_writer_that_read_the_ledger_earlier_reads_it_again_when_another_run_changed_it() {
         in_temp(|_| {
             append_drops(&[event("System", 1, 10)], state_at(1)).unwrap();
-            let seen = load_drops();
+            let seen = load_drops(false);
             // another run adds an event after this one read the file
             append_drops(&[event("System", 2, 11)], state_at(2)).unwrap();
             let n = append_drops_known(&[event("System", 2, 11), event("System", 3, 12)], seen.known.as_ref(), state_at(3)).unwrap();
             assert_eq!(n, 1, "record 2 was written by the other run and is not written twice");
             // and when nothing changed, what was read is trusted
-            let seen = load_drops();
+            let seen = load_drops(false);
             assert_eq!(append_drops_known(&[event("System", 3, 12)], seen.known.as_ref(), state_at(4)).unwrap(), 0);
-            assert_eq!(load_drops().events.len(), 3);
+            assert_eq!(load_drops(false).events.len(), 3);
         });
     }
 
@@ -1271,7 +1348,7 @@ mod tests {
             append_drops(&[event("System", 5, 100)], state_at(1)).unwrap();
             // the log was cleared: record 5 again, three weeks later
             assert_eq!(append_drops(&[event("System", 5, 100), event("System", 5, 1_900_000)], state_at(2)).unwrap(), 1);
-            assert_eq!(load_drops().events.len(), 2);
+            assert_eq!(load_drops(false).events.len(), 2);
         });
     }
 
@@ -1283,10 +1360,10 @@ mod tests {
             text.push_str("{\"v\":1,\"chan\":\"Sys\n");
             text.push_str("not json at all\n");
             fs::write(dir.join("drops.jsonl"), &text).unwrap();
-            let before = load_drops();
+            let before = load_drops(false);
             assert!(before.warnings[0].contains("2 line(s)") && before.warnings[0].contains("--repair"), "{:?}", before.warnings);
             assert_eq!(repair_drops().unwrap(), (2, 2));
-            let after = load_drops();
+            let after = load_drops(false);
             assert!(after.warnings.is_empty() && after.events.len() == 2, "{:?}", after.warnings);
             let bad = fs::read_to_string(dir.join("drops.bad.jsonl")).unwrap();
             assert!(bad.contains("not json at all") && bad.contains("\"chan\":\"Sys"), "{bad}");
@@ -1305,16 +1382,56 @@ mod tests {
             let mut with_bad = raw.clone();
             with_bad.push_str("junk\n");
             fs::write(dir.join("drops.jsonl"), &with_bad).unwrap();
-            let st = compact_drops("drops.precompact-test.jsonl").unwrap();
+            let (st, name) = compact_drops("drops.precompact-test.jsonl").unwrap();
             assert_eq!((st.runs, st.collapsed), (1, 58));
+            assert_eq!(name, "drops.precompact-test.jsonl");
             assert_eq!(fs::read_to_string(dir.join("drops.precompact-test.jsonl")).unwrap(), with_bad, "the ledger as it was is kept");
-            let l = load_drops();
+            let l = load_drops(false);
             assert_eq!(l.events.len(), 4);
             assert_eq!(l.events.iter().map(|e| e.weight()).sum::<u32>(), 61, "the counts survive");
             assert_eq!(l.warnings.len(), 1, "the unreadable line stays for `--repair` to move");
             // reading the logs again does not bring the collapsed events back
             assert_eq!(append_drops(&batch, state_at(2)).unwrap(), 0);
             assert_eq!(drops::cursors(&l.events, None)["System"].kept_max, 500);
+        });
+    }
+
+    #[test]
+    fn a_second_compaction_writes_its_own_backup_and_keeps_every_line_the_reader_rejects() {
+        in_temp(|dir| {
+            let run = |from: i64| -> Vec<LedgerEvent> {
+                (0..30).map(|n| LedgerEvent { data: vec![r"\Device\Harddisk7\DR12".to_string()], ..event("System", from + n, 1_000 * from + n) }).collect()
+            };
+            append_drops(&run(100), state_at(1)).unwrap();
+            // a backup of the same day is there already, cut short by a run that failed halfway
+            fs::write(dir.join("drops.precompact-test.jsonl"), "{\"v\":1,\"chan\":\"Sys").unwrap();
+            // lines that are JSON but no event the reader accepts: no log, no record id, no time
+            let mut text = fs::read_to_string(dir.join("drops.jsonl")).unwrap();
+            let odd = [
+                "{\"v\":1,\"chan\":\"\",\"rid\":5,\"epoch\":7}",
+                "{\"v\":1,\"chan\":\"System\",\"rid\":0,\"epoch\":9}",
+                "{\"v\":1,\"chan\":\"System\",\"rid\":6,\"epoch\":0}",
+            ];
+            for l in odd {
+                text.push_str(l);
+                text.push('\n');
+            }
+            fs::write(dir.join("drops.jsonl"), &text).unwrap();
+            let (st, name) = compact_drops("drops.precompact-test.jsonl").unwrap();
+            assert_eq!(st.runs, 1);
+            assert_eq!(name, "drops.precompact-test-2.jsonl", "an existing backup is never taken as this one");
+            assert_eq!(fs::read_to_string(dir.join(&name)).unwrap(), text, "this compaction's backup is the whole ledger as it was");
+            assert_eq!(fs::read_to_string(dir.join("drops.precompact-test.jsonl")).unwrap(), "{\"v\":1,\"chan\":\"Sys", "the earlier file is left alone");
+            let after = fs::read_to_string(dir.join("drops.jsonl")).unwrap();
+            for l in odd {
+                assert!(after.lines().any(|x| x == l), "a line the reader rejects stays for `--repair`: {l}\n{after}");
+            }
+            assert_eq!(load_drops(false).bad_lines, 3);
+            // a second compaction of an already compacted ledger with a new run writes a third backup
+            append_drops(&run(200), state_at(2)).unwrap();
+            let (st, name) = compact_drops("drops.precompact-test.jsonl").unwrap();
+            assert_eq!((st.runs, name.as_str()), (1, "drops.precompact-test-3.jsonl"));
+            assert!(dir.read_dir().unwrap().all(|e| !e.unwrap().file_name().to_string_lossy().ends_with(".tmp")), "no temporary file is left behind");
         });
     }
 }

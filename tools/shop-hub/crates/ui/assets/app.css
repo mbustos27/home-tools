@@ -343,8 +343,7 @@ details > summary::marker { color: var(--accent); }
   background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); padding: .75rem 1rem;
   display: flex; flex-wrap: wrap; gap: .5rem 1rem; align-items: center; content-visibility: auto; contain-intrinsic-size: auto 5rem;
 }
-#mail-title { margin-top: 2rem; }
-#mail-list h3 { margin: 1.25rem 0 .5rem; }
+#deadlines-list h3 { margin: 1.25rem 0 .5rem; }
 .mail-hide[open] { flex-basis: 100%; }
 .rows .when { flex: 0 0 9rem; display: flex; flex-direction: column; }
 .rows .when strong { font-variant-numeric: tabular-nums; }

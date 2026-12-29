@@ -171,7 +171,7 @@ It needs no administrator rights. A newer installer updates the tools and keeps 
 **Runes, player ranks and hero stats for League of Legends and Deadlock.** A small window next to the game.
 
 - **League of Legends:** sets your rune page and summoner spells when you lock in a champion, and shows the rank and recent record of everyone in the match.
-- **Deadlock:** ranks the heroes by win rate, shows each hero's best items and matchups, and looks up players.
+- **Deadlock:** ranks the heroes and the shop's items by win rate, shows each hero's best items and matchups, and looks up players.
 
 <img alt="Lane Check: both teams of a League of Legends match with made-up players, their ranks and records" src="docs/images/lane-check.webp" width="680">
 

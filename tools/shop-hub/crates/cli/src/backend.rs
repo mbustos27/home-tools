@@ -7,7 +7,7 @@
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex, MutexGuard};
 
-use inbox_ledger::model::{merchant_key, Item, Kind, Status};
+use inbox_ledger::model::{money, Basis, Item, Status};
 use inbox_ledger::report::{self, Urgency};
 use inbox_ledger::store;
 use shop_core::jitter::SplitMix64;
@@ -20,6 +20,7 @@ use shop_ui::{Backend, CatalogHit, CheckOutcome, FindHit, KeyStatus, MailChange,
 
 use crate::adapters::DbHostState;
 use crate::config::Config;
+use crate::mail;
 use crate::ops;
 use crate::runner::{self, ItemOutcome, Net};
 use crate::show;
@@ -183,30 +184,21 @@ impl Backend for LiveBackend {
 
     fn deadlines(&self, days: u32) -> Result<Vec<Deadline>, String> {
         let today = show::local_day(self.now());
-        deadlines::upcoming(&lock(&self.db), &today, days).map_err(e2s)
+        let db = lock(&self.db);
+        mail::not_in_mail(&db, deadlines::upcoming(&db, &today, days).map_err(e2s)?)
     }
 
     fn mark_deadline_done(&self, id: i64) -> Result<(), String> {
-        lock(&self.db).set_deadline_done(id, true).map_err(|_| format!("No deadline has id {id}."))
+        mail::mark_done(&lock(&self.db), id).map_err(|_| format!("No deadline has id {id}."))
     }
 
     fn mail_rows(&self) -> Result<MailRows, String> {
         let today = inbox_ledger::ingest::parse_date(&show::local_day(self.now()))?;
-        let ledger = store::load(&store::home()?)?;
-        // Only a return can be in both lists: orders come from the same emails.
-        let mut ours = std::collections::HashSet::new();
-        {
-            let db = lock(&self.db);
-            let names: std::collections::HashMap<_, _> = db.list_orders().map_err(e2s)?.into_iter().map(|o| (o.key, o.merchant)).collect();
-            for d in deadlines::upcoming(&db, &today.to_string(), 3650).map_err(e2s)? {
-                if let Some(m) = d.order_key.as_ref().and_then(|k| names.get(k)) {
-                    ours.insert((merchant_key(m), d.due_on));
-                }
-            }
-        }
+        let ledger = mail::ledger()?;
         let row = |it: &Item, away: Option<String>| MailRow {
             id: it.id,
             group: match report::urgency(it, today) {
+                Urgency::Now if !report::this_week(it, today) => "Older, still open",
                 Urgency::Now | Urgency::Today | Urgency::Tomorrow => "Now",
                 Urgency::Week => "This week",
                 Urgency::Month => "This month",
@@ -216,27 +208,41 @@ impl Backend for LiveBackend {
                 Urgency::Record => "Kept for the record",
             }
             .into(),
-            text: report::line(it, today),
+            text: match it.amount_cents {
+                Some(c) => format!("{} · {}", report::short(it), money(c)),
+                None => report::short(it),
+            },
             note: it.note.clone(),
             link: it.link.clone(),
             deadline: it.deadline.clone(),
+            event_date: it.event_date.clone(),
+            estimated: it.basis == Basis::Policy,
+            soon: away.is_none() && report::this_week(it, today),
             away,
-            in_orders: it.kind == Kind::Return && it.deadline.as_ref().is_some_and(|d| ours.contains(&(merchant_key(&it.merchant), d.clone()))),
+            reopen: true,
         };
-        let open = report::visible(&ledger, today).into_iter().map(|it| row(it, None)).collect();
-        let away = ledger.items.iter().rev().filter(|it| report::hidden(it, today)).map(|it| {
+        // A row with no date and nothing wrong asks for nothing, so it is not in the open list.
+        let (record, open): (Vec<_>, Vec<_>) = report::visible(&ledger, today).into_iter().partition(|it| report::urgency(it, today) == Urgency::Record);
+        let open = open.into_iter().map(|it| row(it, None)).collect();
+        let away = ledger.items.iter().rev().filter_map(|it| {
             let how = match it.status {
                 Status::Done => "done".into(),
                 Status::Dismissed => "dismissed".into(),
-                Status::Open => format!("hidden until {}", it.snoozed_until.as_deref().unwrap_or("")),
+                Status::Open => match report::closed(&ledger, it, today) {
+                    Some(why) => format!("closed by itself: {why}"),
+                    None if report::hidden(it, today) => format!("hidden until {}", it.snoozed_until.as_deref().unwrap_or("")),
+                    None => return None,
+                },
             };
-            row(it, Some(how))
+            Some(row(it, Some(how)))
         });
-        Ok(MailRows { open, away: away.collect() })
+        let record = record.into_iter().map(|it| MailRow { reopen: false, ..row(it, Some("kept for the record: nothing is due".into())) });
+        Ok(MailRows { open, away: away.chain(record).collect() })
     }
 
     fn mail_change(&self, id: u32, change: &MailChange) -> Result<(), String> {
         let home = store::home()?;
+        let today = inbox_ledger::ingest::parse_date(&show::local_day(self.now()))?;
         let status = match change {
             MailChange::Done => Status::Done,
             MailChange::Dismiss => Status::Dismissed,
@@ -247,7 +253,8 @@ impl Backend for LiveBackend {
                 return store::snooze(&home, id, until, false).map(|_| ()).map_err(|e| e.split("; add --").next().unwrap_or_default().to_string());
             }
         };
-        store::set_status(&home, &[id], status).map(|_| ())
+        store::set_status(&home, &[id], status, today)?;
+        mail::follow_mail(&lock(&self.db))
     }
 
     fn alerts(&self, unseen_only: bool) -> Result<Vec<Alert>, String> {

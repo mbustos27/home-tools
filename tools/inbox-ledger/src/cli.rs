@@ -13,7 +13,7 @@ const HELP: &str = "deadlines — return windows, trials, renewals, bills and fa
   deadlines due [--days N]           what is due in the next N days (default 7), plus anything flagged
   deadlines today [--json]           at most three rows due within 7 days, without amounts; --json for a launcher
   deadlines digest                   the full list as Markdown; also saved as digest.md
-  deadlines list [--all]             every open row (--all: done and dismissed too)
+  deadlines list [--all]             every open row (--all: done, dismissed and closed ones too)
   deadlines show <id>
   deadlines done <id>...             handled
   deadlines dismiss <id>...          not a real deadline
@@ -50,7 +50,7 @@ fn ids(args: &[String]) -> Result<Vec<u32>, String> {
 }
 
 fn set_status(args: &[String], status: Status) -> Result<u8, String> {
-    for it in store::set_status(&store::home()?, &ids(args)?, status)? {
+    for it in store::set_status(&store::home()?, &ids(args)?, status, today()?)? {
         println!(
             "[{}] {} — {}",
             it.id,
@@ -186,7 +186,12 @@ fn run(args: &[String], name: &str) -> Result<u8, String> {
             let ledger = store::load(&home)?;
             let now = today()?;
             for it in ledger.items.iter().filter(|i| all || i.status == Status::Open) {
+                let closed = report::closed(&ledger, it, now);
+                if closed.is_some() && !all {
+                    continue;
+                }
                 let st = match it.status {
+                    Status::Open if closed.is_some() => format!(" (closed: {})", closed.unwrap_or_default()),
                     Status::Open if report::hidden(it, now) => format!(" (snoozed until {})", it.snoozed_until.as_deref().unwrap_or("")),
                     Status::Open => String::new(),
                     Status::Done => " (done)".into(),

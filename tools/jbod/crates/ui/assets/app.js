@@ -455,6 +455,19 @@
     return "unavailable";
   }
 
+  // The totals line of a kept history. The counts cover the last 14 days, never the whole ledger; a history with a hole (any drop-history-unavailable finding) is never called quiet.
+  function dropsTotals(d) {
+    var findings = Array.isArray(d.findings) ? d.findings : [];
+    var n14 = typeof d.incidents14d === "number" ? d.incidents14d : 0;
+    var lesser = typeof d.lesser14d === "number" ? d.lesser14d : 0;
+    var holes = findings.some(function (f) { return f && f.code === "drop-history-unavailable"; });
+    if (n14 === 0 && lesser === 0) {
+      return "No storage incident in the last 14 days" + (holes ? " in the part of the history that could be read: it has holes (listed above)." : ".");
+    }
+    return "Last 24 h: " + plural(d.incidents24h || 0, "drop", "drops") + "; last 14 days: " + plural(n14, "drop", "drops") + ", " + (d.wholeEnclosure14d || 0) + " of them the whole dock."
+      + (lesser ? " Listed and not counted as drops: " + lesser + "." : "");
+  }
+
   function drawDrops(s) {
     var box = $("drops");
     clear(box);
@@ -484,14 +497,7 @@
       box.appendChild(ul);
     }
     // then the totals
-    if (!gone) {
-      var n14 = typeof d.incidents14d === "number" ? d.incidents14d : 0;
-      var lesser = typeof d.lesser14d === "number" ? d.lesser14d : 0;
-      box.appendChild(el("p", "", n14 === 0 && lesser === 0
-        ? "No storage incident in the ledger since " + (d.coveredFrom ? when(d.coveredFrom) : "its start") + "."
-        : "Last 24 h: " + plural(d.incidents24h || 0, "drop", "drops") + "; last 14 days: " + plural(n14, "drop", "drops") + ", " + (d.wholeEnclosure14d || 0) + " of them the whole dock."
-          + (lesser ? " Listed and not counted as drops: " + lesser + "." : "")));
-    }
+    if (!gone) { box.appendChild(el("p", "", dropsTotals(d))); }
     // then the incidents
     var inc = Array.isArray(d.incidents) ? d.incidents.slice(0, 12) : [];
     if (inc.length) {
@@ -1066,6 +1072,6 @@
 
   if (typeof document !== "undefined") { start(); }
   if (typeof module !== "undefined" && module.exports) {
-    module.exports = { fleetSentence: fleetSentence, fleetFamily: fleetFamily, fleetLine: fleetLine, staleReason: staleReason, duration: duration, padStep: padStep, padStart: padStart, crewSteps: crewSteps, dropsKind: dropsKind, STALE_AFTER_S: STALE_AFTER_S };
+    module.exports = { fleetSentence: fleetSentence, fleetFamily: fleetFamily, fleetLine: fleetLine, staleReason: staleReason, duration: duration, padStep: padStep, padStart: padStart, crewSteps: crewSteps, dropsKind: dropsKind, dropsTotals: dropsTotals, STALE_AFTER_S: STALE_AFTER_S };
   }
 })();

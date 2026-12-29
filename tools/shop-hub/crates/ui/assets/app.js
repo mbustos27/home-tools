@@ -4,7 +4,6 @@
 
 const MARK = "X-Shop-Hub";
 const TABS = ["home", "packages", "watchlist", "compare", "deadlines", "alerts"];
-const DAY_CHOICES = [14, 30, 90, 365];
 const THEMES = ["system", "light", "dark"];
 const SIZES = ["normal", "large", "xlarge"];
 const POLL_MS = 60000;
@@ -15,7 +14,6 @@ const ACTION_TIMEOUT_MS = 60000;
 const S = {
   tab: "home",
   group: "",
-  days: 30,
   alertsAll: false,
   theme: "system",
   size: "normal",
@@ -361,8 +359,6 @@ function readAddress() {
   if (TABS.includes(tab)) S.tab = tab;
   const g = q.get("group");
   if (g && g.length <= 200) S.group = g;
-  const d = Number(q.get("days"));
-  if (DAY_CHOICES.includes(d)) S.days = d;
   S.alertsAll = q.get("alerts") === "all";
   const t = q.get("theme");
   if (THEMES.includes(t)) S.theme = t;
@@ -374,7 +370,6 @@ function writeAddress() {
   const q = new URLSearchParams();
   if (S.tab !== "home") q.set("tab", S.tab);
   if (S.tab === "compare" && S.group) q.set("group", S.group);
-  if (S.tab === "deadlines" && S.days !== 30) q.set("days", String(S.days));
   if (S.tab === "alerts" && S.alertsAll) q.set("alerts", "all");
   if (S.theme !== "system") q.set("theme", S.theme);
   if (S.size !== "normal") q.set("size", S.size);
@@ -472,7 +467,8 @@ function updateCounts() {
   const watch = ok("watchlist");
   if (watch) setCount("count-watchlist", watch.rows.length, " watched");
   const dl = ok("deadlines-7");
-  if (dl) setCount("count-deadlines", dl.deadlines.length, " closing within 7 days");
+  const mail = ok("mail");
+  if (dl || mail) setCount("count-deadlines", (dl ? dl.deadlines.length : 0) + (mail ? mail.open.filter((r) => r.soon).length : 0), " due this week");
   const al = ok("alerts-unseen");
   if (al) setCount("count-alerts", al.alerts.length, " unseen");
 }
@@ -486,13 +482,14 @@ async function loadHome() {
     read("deadlines-7", "/api/deadlines?days=7"),
     read("alerts-unseen", "/api/alerts"),
     read("watchlist", "/api/watchlist"),
+    read("mail", "/api/mail"),
   ]);
   const ok = res.every((r) => r.ok);
   S.readAt.home = ok ? { at: Math.min(...res.map((r) => r.at)), failedAt: 0 } : { at: 0, failedAt: Date.now() };
   stamp("home");
   if (!changed("home", res)) return;
-  const [ships, orders, dls, alerts, watch] = res;
-  keepState($("home-body"), () => drawHome(ships, orders, dls, alerts, watch));
+  const [ships, orders, dls, alerts, watch, mail] = res;
+  keepState($("home-body"), () => drawHome(ships, orders, dls, alerts, watch, mail));
 }
 
 function ordersByKey(orders) {
@@ -522,7 +519,7 @@ function shipTitle(v, byKey) {
   return o ? o.merchant + (o.order_no ? " (order " + o.order_no + ")" : "") : carrierName(s.carrier) + " " + s.tracking_no;
 }
 
-function drawHome(ships, orders, dls, alerts, watch) {
+function drawHome(ships, orders, dls, alerts, watch, mail) {
   const byKey = ordersByKey(orders);
   const today = localToday();
 
@@ -565,14 +562,24 @@ function drawHome(ships, orders, dls, alerts, watch) {
   else if (ships.ok && watch.ok) probBox.append(el("p", "empty", "No package or price-check problems."));
 
   const closeBox = clear($("home-closing"));
-  if (!dls.ok) closeBox.append(errorLine("Deadlines could not be read: " + dls.error));
-  else if (!dls.data.deadlines.length) closeBox.append(el("p", "empty", "No return or warranty deadline in the next 7 days."));
-  else closeBox.append(list(dls.data.deadlines.map((d) => {
+  if (!dls.ok) closeBox.append(errorLine("Deadlines from orders could not be read: " + dls.error));
+  if (!mail.ok) closeBox.append(errorLine("Deadlines from email could not be read: " + mail.error));
+  const soon = [];
+  for (const r of mail.ok ? mail.data.open.filter((x) => x.soon) : []) {
+    const day = r.deadline ? dayText(r.deadline) + " (" + relDays(daysAway(r.deadline)) + ")" : "Email of " + dayText(r.event_date);
+    const nodes = [el("strong", null, r.text), el("div", "small", day)];
+    if (r.estimated) nodes.push(pill("est", "Estimated"));
+    soon.push([r.deadline || r.event_date, homeRow(nodes, "Show", () => goto("deadlines", "mail-" + r.id), "home-mail-" + r.id)]);
+  }
+  for (const d of dls.ok ? dls.data.deadlines : []) {
     const o = d.order_key ? byKey.get(d.order_key) : null;
     const nodes = [el("strong", null, d.what), el("div", "small", (DEADLINE_KIND[d.kind] || "Deadline") + " closes " + dayText(d.due_on) + " (" + relDays(daysAway(d.due_on)) + ")" + (o ? " · " + o.merchant : ""))];
     if (d.estimated) nodes.push(pill("est", "Estimated"));
-    return homeRow(nodes, "Show", () => goto("deadlines", "dl-" + d.id), "home-dl-" + d.id);
-  })));
+    soon.push([d.due_on, homeRow(nodes, "Show", () => goto("deadlines", "dl-" + d.id), "home-dl-" + d.id)]);
+  }
+  soon.sort((a, b) => a[0].localeCompare(b[0]));
+  if (soon.length) closeBox.append(list(soon.map((x) => x[1])));
+  else if (dls.ok && mail.ok) closeBox.append(el("p", "empty", "Nothing is due in the next 7 days."));
 
   const priceBox = clear($("home-prices"));
   if (!alerts.ok) priceBox.append(errorLine("Alerts could not be read: " + alerts.error));
@@ -1246,60 +1253,80 @@ function drawOffers(offers, title) {
 
 // ------------------------------------------------------------------ deadlines
 
-async function loadMail() {
-  const res = await read("mail", "/api/mail");
-  const body = $("mail-list");
-  const data = readState("mail", [res], "the deadlines from email", body);
-  if (!data) {
-    clear(body);
-    say($("mail-count"), "");
-    S.sig.mail = null;
-    return;
-  }
-  if (!changed("mail", [res])) return;
-  const { open, away } = data[0];
+const DEADLINE_GROUPS = ["Now", "This week", "Older, still open", "This month", "Return window not known", "Later", "Date passed"];
+
+// The heading an order's deadline goes under; an email row brings its own.
+function deadlineGroup(d) {
+  const n = daysAway(d.due_on);
+  if (n === null || n <= 1) return "Now";
+  return n <= 7 ? "This week" : n <= 31 ? "This month" : "Later";
+}
+
+async function loadDeadlines() {
+  const res = await Promise.all([read("deadlines-all", "/api/deadlines?days=3650"), read("orders", "/api/orders"), read("mail", "/api/mail")]);
+  const body = $("deadlines-list");
+  // Each list has its own note, so one that cannot be read never hides the other. Orders only add store names.
+  const fromMail = readState("mail", [res[2]], "the deadlines from email", null);
+  const fromOrders = readState("deadlines", [res[0]], "the deadlines from orders", body);
+  if (!changed("deadlines", res)) return;
+  const byKey = ordersByKey(res[1]);
+  const open = [];
+  for (const r of fromMail ? fromMail[0].open : []) open.push({ group: r.group, due: r.deadline, node: () => mailRow(r) });
+  for (const d of fromOrders ? fromOrders[0].deadlines : []) open.push({ group: deadlineGroup(d), due: d.due_on, node: () => deadlineRow(d, byKey) });
+  const away = fromMail ? fromMail[0].away : [];
   keepState(body, () => {
     clear(body);
-    let ul = null;
-    let group = null;
-    for (const r of open) {
-      if (r.group !== group) {
-        group = r.group;
-        ul = el("ul", "rows");
-        body.append(el("h3", null, group), ul);
-      }
-      ul.append(mailRow(r));
+    for (const g of DEADLINE_GROUPS) {
+      const rows = open.filter((x) => x.group === g).sort((a, b) => (a.due || "9999").localeCompare(b.due || "9999"));
+      if (!rows.length) continue;
+      const ul = el("ul", "rows");
+      ul.append(...rows.map((x) => x.node()));
+      body.append(el("h3", null, g), ul);
     }
-    if (!open.length) body.append(el("p", "empty", "Nothing from email is due."));
+    if (!open.length && fromMail && fromOrders) body.append(el("p", "empty", "Nothing is due."));
     if (away.length) {
       const d = el("details");
       d.dataset.key = "mail-away";
-      d.append(el("summary", null, "Put away (" + away.length + ")"));
-      const list = el("ul", "rows");
-      for (const r of away) list.append(mailRow(r));
-      d.append(list);
+      d.append(el("summary", null, "Closed and put away (" + away.length + ")"));
+      const ul = el("ul", "rows");
+      for (const r of away) ul.append(mailRow(r));
+      d.append(ul);
       body.append(d);
     }
   });
-  say($("mail-count"), plural(open.length, "open row", "open rows") + " from email.");
+  say($("deadlines-count"), fromMail || fromOrders ? plural(open.length, "open deadline", "open deadlines") + "." + (res[1].ok ? "" : " Orders could not be read (" + res[1].error + "), so store names are missing.") : "");
+}
+
+// After a change: draw the list again, and the tab's count with it.
+async function deadlinesChanged(said) {
+  await Promise.all([loadDeadlines(), read("deadlines-7", "/api/deadlines?days=7")]);
+  updateCounts();
+  const c = $("deadlines-count");
+  say(c, said + ". " + c.textContent);
+  c.focus();
 }
 
 function mailRow(r) {
   const li = el("li");
+  li.id = "mail-" + r.id;
+  li.tabIndex = -1;
+  const when = el("div", "when");
+  if (r.deadline) when.append(el("strong", null, dayText(r.deadline)), el("span", "muted small", relDays(daysAway(r.deadline))));
+  else when.append(el("strong", null, "No date"), el("span", "muted small", "Email of " + dayText(r.event_date)));
   const what = el("div", "what");
   what.append(el("div", null, r.text));
+  if (r.estimated) what.append(pill("est", "Estimated"));
   if (r.away) what.append(el("div", "muted small", r.away[0].toUpperCase() + r.away.slice(1)));
-  if (r.in_orders) what.append(el("div", "muted small", "Also in the list above, from the order."));
   if (r.note) what.append(el("div", "muted small", r.note));
   if (safeUrl(r.link)) what.append(extLink(r.link, "Open the email", "Open the email: " + r.text));
-  li.append(what);
+  li.append(when, what);
   const act = (text, change, said, cls) => {
     const b = button(text, cls || "secondary", "mail-" + change.action + "-" + r.id, () => mailChange(b, r, change, said));
     b.setAttribute("aria-label", text + ": " + r.text);
     return b;
   };
   if (r.away) {
-    li.append(act("Open again", { action: "reopen" }, "Open again"));
+    if (r.reopen) li.append(act("Open again", { action: "reopen" }, "Open again"));
     return li;
   }
   const hide = el("details", "mail-hide");
@@ -1310,7 +1337,7 @@ function mailRow(r) {
   if (r.deadline && r.deadline >= day.min) day.max = r.deadline;
   day.setAttribute("aria-label", "Hide until: " + r.text);
   const go = button("Hide", "secondary", "mail-snooze-" + r.id, () => {
-    if (!day.value) return say($("mail-count"), "No day is picked.");
+    if (!day.value) return say($("deadlines-count"), "No day is picked.");
     return mailChange(go, r, { action: "snooze", until: day.value }, "Hidden until " + dayText(day.value));
   });
   hide.append(el("summary", null, "Hide until"), day, " ", go);
@@ -1319,41 +1346,15 @@ function mailRow(r) {
 }
 
 async function mailChange(b, r, change, said) {
-  const c = $("mail-count");
   b.disabled = true;
   try {
     await api("/api/mail/change", Object.assign({ id: r.id }, change), ACTION_TIMEOUT_MS);
-    await loadMail();
-    say(c, said + ": " + r.text + ". " + c.textContent);
-    c.focus();
+    await deadlinesChanged(said + ": " + r.text);
   } catch (e) {
     b.disabled = false;
     b.focus();
-    say(c, "Nothing was changed: " + e.message);
+    say($("deadlines-count"), "Nothing was changed: " + e.message);
   }
-}
-
-async function loadDeadlines() {
-  loadMail();
-  const res = await Promise.all([read("deadlines-" + S.days, "/api/deadlines?days=" + S.days), read("orders", "/api/orders")]);
-  const body = $("deadlines-list");
-  // Orders only add store names; a failed orders read is named but does not hide the deadlines.
-  const data = readState("deadlines", [res[0]], "the deadlines", body);
-  if (!data) {
-    clear(body);
-    say($("deadlines-count"), "");
-    S.sig.deadlines = null;
-    return;
-  }
-  if (!changed("deadlines", res)) return;
-  const byKey = ordersByKey(res[1]);
-  const list = data[0].deadlines;
-  keepState(body, () => {
-    clear(body);
-    for (const d of list) body.append(deadlineRow(d, byKey));
-    if (!list.length) body.append(el("li", "empty", "No open return or warranty deadline in the next " + S.days + " days."));
-  });
-  say($("deadlines-count"), plural(list.length, "open deadline", "open deadlines") + " in the next " + S.days + " days." + (res[1].ok ? "" : " Orders could not be read (" + res[1].error + "), so store names are missing."));
 }
 
 function deadlineRow(d, byKey) {
@@ -1376,14 +1377,7 @@ function deadlineRow(d, byKey) {
     b.disabled = true;
     try {
       await api("/api/deadline/done", { id: d.id }, ACTION_TIMEOUT_MS);
-      await loadDeadlines();
-      // The tab's count is the 7-day list; read it again so it does not keep counting this one.
-      await read("deadlines-7", "/api/deadlines?days=7");
-      updateCounts();
-      const c = $("deadlines-count");
-      say(c, "Marked done: " + d.what + ". " + c.textContent);
-      c.tabIndex = -1;
-      c.focus();
+      await deadlinesChanged("Marked done: " + d.what);
     } catch (e) {
       b.disabled = false;
       b.focus();
@@ -1525,13 +1519,6 @@ function wire() {
     writeAddress();
     loadTab("compare");
   });
-  $("days-pick").value = String(S.days);
-  $("days-pick").addEventListener("change", (e) => {
-    const d = Number(e.target.value);
-    S.days = DAY_CHOICES.includes(d) ? d : 30;
-    writeAddress();
-    loadTab("deadlines");
-  });
   const setAlerts = (all) => {
     S.alertsAll = all;
     $("alerts-unseen").setAttribute("aria-pressed", all ? "false" : "true");
@@ -1557,7 +1544,7 @@ function start() {
   loadInfo();
   loadKeys();
   if (S.tab !== "home") {
-    Promise.all([read("shipments", "/api/shipments"), read("watchlist", "/api/watchlist"), read("deadlines-7", "/api/deadlines?days=7"), read("alerts-unseen", "/api/alerts")]).then(updateCounts);
+    Promise.all([read("shipments", "/api/shipments"), read("watchlist", "/api/watchlist"), read("deadlines-7", "/api/deadlines?days=7"), read("mail", "/api/mail"), read("alerts-unseen", "/api/alerts")]).then(updateCounts);
   }
   setInterval(() => {
     if (document.visibilityState !== "visible") return;

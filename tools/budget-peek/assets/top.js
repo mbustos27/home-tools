@@ -23,15 +23,19 @@ function roll(to) {
   S.frame = requestAnimationFrame(next);
 }
 
-/** Where the week's money comes from. */
-function source(b, live) {
-  const w = b.week, z = b.season, c = live && w.paycheck;
-  const pay = !c ? (z ? `The usual ${exact(z.usual_cents)} check` : `Average pay of ${dollars(b.weekly_pay_cents)} a week`)
-    : z && c.cents > w.pay_cents - w.share_cents ? `The usual ${exact(z.usual_cents)} of the ${exact(c.cents)} paycheck from ${day(c.date)}`
-    : `The ${exact(c.cents)} paycheck from ${day(c.date)}`;
-  const pot = live ? w.topup_cents + w.share_cents : 0;
-  const bills = (live ? w.pay_cents - w.left_cents : b.weekly_pay_cents - b.left_week_cents);
-  return `${pay}${pot ? `, plus ${dollars(pot)} from the pot` : ""}, minus ${dollars(bills)} a week for bills.`;
+/** Lines that add up: a name, its cents, and whether it is a result. */
+const sums = (box, rows) => box.replaceChildren(...rows.map(([name, cents, sum]) => el("div", sum ? { class: "sum" } : {}, el("dt", { text: name }), el("dd", { class: "num", text: `${cents < 0 ? "\u2212" : ""}${exact(Math.abs(cents))}` }))));
+
+/** How the number at the top is worked out, as lines that add up to it. `more` is a price being tried. */
+function source(b, w, more) {
+  const k = b.week, z = b.season, c = w && k.paycheck, pot = w ? k.topup_cents + k.share_cents : 0, all = w ? k.pay_cents : b.weekly_pay_cents, start = w ? w.start : b.left_week_cents;
+  const pay = !c ? (z ? "The usual check" : "Average pay in a week")
+    : z && c.cents > k.pay_cents - k.share_cents ? `The usual part of the ${exact(c.cents)} paycheck, ${day(c.date)}`
+    : `Paycheck, ${day(c.date)}`;
+  const left = start - (w ? w.spent : 0) - more;
+  return [[pay, all - pot], pot ? ["From the pot", pot] : null, ["Bills, one week's part", start - all],
+    ...(w ? [["This week's amount", start, true], ["Spent so far", -w.spent], more ? ["If I buy this", -more] : null] : []),
+    [!w ? "Left each week" : left < 0 ? "Over this week" : "Left this week", w && left < 0 ? -left : left, true]].filter(Boolean);
 }
 
 /** The pig follows the week: a smile, worried under a fifth of it, half asleep once it is over. */
@@ -43,6 +47,8 @@ function scene(now = new Date()) {
   const south = new Date(y, 0, 1).getTimezoneOffset() < new Date(y, 6, 1).getTimezoneOffset();
   root.time = h < 5 || h >= 20 ? "night" : h < 10 ? "morning" : h < 17 ? "day" : "evening";
   root.season = ["winter", "spring", "summer", "autumn"][Math.floor(((now.getMonth() + 1 + (south ? 6 : 0)) % 12) / 3)];
+  // The week around New Year's Day has its own look, in either half of the world.
+  root.party = (now.getMonth() === 11 && now.getDate() > 25) || (now.getMonth() === 0 && now.getDate() === 1) ? "yes" : "";
 }
 
 /** The day after this week ends. */
@@ -66,6 +72,10 @@ function hero(b) {
     $("meter-spent").textContent = `${exact(spent)} ${price ? "with this" : "spent"}`;
     $("meter-of").textContent = `of ${floor(start)}`;
   }
+  // The line stands at the last loaded day. On the week's last day it would be at the end of the bar.
+  const dayNo = w ? Math.round((new Date(b.spending.through + "T12:00:00") - new Date(b.spending.periods[0].from + "T12:00:00")) / 864e5) + 1 : 0, marked = dayNo > 0 && dayNo < 7;
+  $("week-mark").hidden = !marked;
+  $("week-mark").style.setProperty("--at", dayNo / 7);
   // The last day has the week's own number, and an over week has nothing to share out.
   const end = w && b.spending.periods[0].to, days = w ? Math.round((new Date(end + "T12:00:00") - new Date(today() + "T12:00:00")) / 864e5) + 1 : 0;
   $("per-day").hidden = !(left >= 100 && days > 1);
@@ -73,8 +83,8 @@ function hero(b) {
   // Near the end of a week, or once it is over, what comes next is the useful number.
   $("next-week").hidden = !(w && (over || days <= 2));
   $("next-week").textContent = $("next-week").hidden ? "" : `The next week starts ${nextWeek(b)} with ${b.week.next_known ? "" : "about "}${floor(b.week.next_left_cents)}`;
-  $("how-text").textContent = source(b, !!w);
-  $("left-sub").textContent = (w ? `Purchases through ${day(b.spending.through)}.` : b.spending ? `No purchases from this week are loaded yet, only through ${day(b.spending.through)}.` : "");
+  sums($("how-rows"), source(b, w, price || 0));
+  $("left-sub").textContent = (w ? `Purchases through ${day(b.spending.through)}${marked ? `, day ${dayNo} of 7. The line on the bar marks it` : ""}.` : b.spending ? `No purchases from this week are loaded yet, only through ${day(b.spending.through)}.` : "");
   $("try").hidden = !w;
   $("try-clear").hidden = !$("price").value;
   if (w) $("try-out").textContent = tryText(b, w);

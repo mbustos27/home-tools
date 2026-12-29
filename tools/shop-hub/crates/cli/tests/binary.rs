@@ -32,7 +32,7 @@ fn shop_env(dir: &Path, args: &[&str], extra: &[(&str, &str)]) -> Run {
     for v in SCRUB {
         c.env_remove(v);
     }
-    c.env("SHOP_HUB_DATA_DIR", dir).env("SHOP_HUB_TOAST_FILE", dir.join("toasts.jsonl")).env("BUY_CHECK_HOME", dir.join("buy-check"));
+    c.env("SHOP_HUB_DATA_DIR", dir).env("SHOP_HUB_TOAST_FILE", dir.join("toasts.jsonl")).env("BUY_CHECK_HOME", dir.join("buy-check")).env("INBOX_LEDGER_HOME", dir.join("inbox-ledger"));
     for (k, v) in extra {
         c.env(k, v);
     }

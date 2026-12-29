@@ -446,17 +446,14 @@ pub fn drop_summary(v: &jbod_core::drops::DropsView) -> Vec<String> {
         state => {
             out.push(format!("Drop history: {}{}", v.detail, if state == "stale" { " (STALE: older than the schedule allows)" } else { "" }));
             let latest = v.incidents.first().map(|i| format!(" Latest {} ({}).", when(&i.start), scope_label(i.scope))).unwrap_or_default();
+            // the counts cover the last 14 days, never the whole ledger; and a history with a hole cannot be called quiet
+            let holes = v.findings.iter().any(|f| f.code == jbod_core::types::Code::DropHistoryUnavailable);
+            let caveat =
+                if holes { " in the part of the history that could be read: it has holes (see the findings), so this is not a clean bill" } else { "" };
             if v.incidents_14d == 0 && v.lesser_14d == 0 {
-                out.push(format!(
-                    "  No storage incident in the ledger since {}.",
-                    v.covered_from.as_deref().map(when).unwrap_or_else(|| "its start".to_string())
-                ));
+                out.push(format!("  No storage incident in the last 14 days{caveat}."));
             } else if v.incidents_14d == 0 {
-                out.push(format!(
-                    "  No storage drop in the ledger since {}; in the last 14 days: {}.",
-                    v.covered_from.as_deref().map(when).unwrap_or_else(|| "its start".to_string()),
-                    incident_counts(v)
-                ));
+                out.push(format!("  No storage drop in the last 14 days{caveat}; {}.", incident_counts(v)));
             } else {
                 out.push(format!("  Last 24 h: {}; last 14 days: {}.{latest}", v.incidents_24h, incident_counts(v)));
             }

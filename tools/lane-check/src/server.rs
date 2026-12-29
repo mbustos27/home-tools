@@ -15,9 +15,10 @@
 //! per champion select, and the page update never waits for it.
 //!
 //! Threads at rest: this one, two more request workers and the watcher,
-//! plus the five the HTTP server keeps (one accepting, four waiting) and
-//! one more per connection a browser holds open. Every other thread here
-//! ends with its piece of work.
+//! plus the five the HTTP server keeps (one accepting, four waiting), one
+//! more per connection a browser holds open, and the one that sleeps behind
+//! the notification area icon (`tray`). Every other thread here ends with
+//! its piece of work.
 
 use crate::images::{self, Icon, Miss, Target};
 use crate::lcu::{find_lock, HttpLcu, Lcu, Lock};
@@ -32,7 +33,7 @@ use std::collections::HashMap;
 use std::io::Read;
 use std::panic::{catch_unwind, AssertUnwindSafe};
 use std::path::PathBuf;
-use std::sync::atomic::{AtomicU64, AtomicUsize, Ordering};
+use std::sync::atomic::{AtomicU32, AtomicU64, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, TryLockError};
 use std::time::{Duration, Instant, SystemTime};
 use tiny_http::{Header, Method, Request, Response, Server};
@@ -67,6 +68,16 @@ const ICON_RETRY_AFTER_NO_ANSWER: Duration = Duration::from_secs(60);
 const MAX_ICON_FAILURES: usize = 512;
 const MAX_DEADLOCK_PATH: usize = 200;
 const MAX_DEADLOCK_QUERY: usize = 1024;
+/// A match number in `/api/match?id=` has at most this many digits.
+const MAX_MATCH_DIGITS: usize = 12;
+/// A read of the client that fails does not undo "connected" while the
+/// same client answered this recently: one slow or dropped answer (the
+/// client is busy while a game loads or ends) would otherwise show as
+/// "Client starting" until the next good one. Two answers that time out
+/// take 12 seconds.
+const CONNECTED_GRACE: Duration = Duration::from_secs(15);
+/// How long after "stopped" was answered the program ends.
+const QUIT_AFTER: Duration = Duration::from_millis(300);
 const NO_STORE: &str = "no-store";
 /// An icon never changes under its id, so the browser may keep it a week.
 const KEEP_A_WEEK: &str = "public, max-age=604800";
@@ -171,12 +182,16 @@ pub enum Route {
     Scout,
     Lookup,
     Apply,
+    /// `/api/match?id=N`: one finished League game, by its number.
+    Match(u64),
     /// `/img/{game}/{kind}/{id}`: an icon, from disk or fetched once.
     Image,
     /// `/api/dl/...`: the Deadlock side.
     Deadlock,
     /// Stops lane-check. Asked for by the page's own button only.
     Quit,
+    /// 400: a known path asked for in a way that makes no sense.
+    BadRequest,
     /// 403: not addressed to this window, or not sent by its page.
     Refused,
     /// 404.
@@ -186,6 +201,8 @@ pub enum Route {
 pub struct Head<'a> {
     pub method: &'a Method,
     pub path: &'a str,
+    /// What follows the `?`, or nothing.
+    pub query: &'a str,
     pub host: Option<&'a str>,
     pub origin: Option<&'a str>,
     pub marker: Option<&'a str>,
@@ -208,11 +225,21 @@ pub fn route(head: &Head) -> Route {
         (Method::Post, "/api/lookup") => Route::Lookup,
         (Method::Post, "/api/runes/apply") => Route::Apply,
         (Method::Post, "/api/quit") => Route::Quit,
+        (Method::Get, "/api/match") => match_id(head.query).map_or(Route::BadRequest, Route::Match),
         // Checked against fixed lists here, before any file or network.
         (Method::Get, path) if images::parse(path).is_some() => Route::Image,
         (Method::Get, path) if deadlock_path_ok(path) => Route::Deadlock,
         _ => Route::NotFound,
     }
+}
+
+/// The match number in `id=N`: one to twelve digits and nothing else.
+fn match_id(query: &str) -> Option<u64> {
+    let digits = query.strip_prefix("id=")?;
+    if digits.is_empty() || digits.len() > MAX_MATCH_DIGITS || !digits.bytes().all(|b| b.is_ascii_digit()) {
+        return None;
+    }
+    digits.parse().ok()
 }
 
 /// `/api/dl/` and then plain words and slashes. Which of those exist is
@@ -403,6 +430,10 @@ struct App {
     icon_failures: HashMap<String, Instant>,
     /// The player's own record, for the champion select under way.
     mine: MineCache,
+    /// The last state this client answered for, and when. See [`CONNECTED_GRACE`].
+    state_last: Option<(Instant, Value)>,
+    /// Who is signed in to this client, once it was read.
+    puuid: Option<String>,
 }
 
 impl App {
@@ -412,6 +443,8 @@ impl App {
             self.generation += 1;
             self.scout_last = None;
             self.mine.forget();
+            self.state_last = None;
+            self.puuid = None;
         }
         if self.conn.is_none() {
             self.statics.forget();
@@ -433,8 +466,13 @@ impl App {
 type Fetch = Box<dyn Fn(&str) -> Result<String, String> + Send + Sync>;
 type FetchImage = Box<dyn Fn(&str) -> images::Answer + Send + Sync>;
 type Probe = Box<dyn Fn() -> Deadlock + Send + Sync>;
+type OwnerGone = Box<dyn Fn() -> bool + Send + Sync>;
 
 struct Settings {
+    /// Whether the League client's lockfile was left behind by a client
+    /// that no longer runs. Asked by the watcher only, and only while
+    /// there is a lockfile. Tests put a fake here.
+    owner_gone: OwnerGone,
     league_dir: Option<String>,
     auto_apply: bool,
     open_allowed: bool,
@@ -460,6 +498,28 @@ struct Shared {
     scout: Mutex<Option<Scout>>,
     /// Answers under way on threads of their own, at most [`MAX_SLOW`].
     slow: AtomicUsize,
+    /// The port in a lockfile that was left behind by a client that is
+    /// gone, as the watcher last found it, or 0. A lockfile that names
+    /// this port counts as no lockfile.
+    left_behind: AtomicU32,
+}
+
+/// The lockfile as the watcher sees it: None when there is none, and also
+/// when the client that wrote it no longer runs (it crashed, or was ended,
+/// and could not remove its lockfile). Such a file would otherwise read as
+/// a client that is forever starting.
+fn watched_lock(shared: &Shared) -> Option<Lock> {
+    let lock = find_lock(shared.settings.league_dir.as_deref());
+    let left_behind = lock.as_ref().filter(|_| (shared.settings.owner_gone)()).map(|lock| lock.port);
+    shared.left_behind.store(left_behind.map_or(0, u32::from), Ordering::Relaxed);
+    lock.filter(|_| left_behind.is_none())
+}
+
+/// The lockfile as a request sees it: read now, and believed unless the
+/// watcher found this very one left behind. A client that starts writes a
+/// new port, so it is believed at once.
+fn believed_lock(shared: &Shared) -> Option<Lock> {
+    find_lock(shared.settings.league_dir.as_deref()).filter(|lock| u32::from(lock.port) != shared.left_behind.load(Ordering::Relaxed))
 }
 
 /// A panic elsewhere must not take the window down with it.
@@ -534,7 +594,7 @@ fn publish_auto(shared: &Shared, auto: &Auto) {
 /// read and one list from Windows, and nothing else: no network.
 fn tick(shared: &Arc<Shared>) {
     let settings = &shared.settings;
-    let lock = find_lock(settings.league_dir.as_deref());
+    let lock = watched_lock(shared);
     let deadlock = (settings.probe)();
     let (lcu, open) = {
         let mut app = locked(&shared.app);
@@ -630,7 +690,7 @@ fn body_json(request: &mut Request) -> Value {
 /// token, so the lockfile (a tiny local file) is read for each request; the
 /// connection itself is kept while the lockfile says the same thing.
 fn client(shared: &Arc<Shared>) -> (Option<Arc<HttpLcu>>, u64) {
-    let lock = find_lock(shared.settings.league_dir.as_deref());
+    let lock = believed_lock(shared);
     let (lcu, generation) = {
         let mut app = locked(&shared.app);
         (app.sync(lock), app.generation)
@@ -669,14 +729,47 @@ fn your_record<L: Lcu + Send + Sync + 'static>(shared: &Arc<Shared>, lcu: &Arc<L
     have.map(|mine| mine.on(champion))
 }
 
+/// What to show after a read of the client. A client that answered is
+/// shown as it is, and remembered. One that did not answer just now, but
+/// did within [`CONNECTED_GRACE`], is shown as it last answered. `kept`
+/// only ever holds an answer of the client that is open now.
+fn settled(fresh: Value, kept: &mut Option<(Instant, Value)>, now: Instant) -> Value {
+    match fresh["client"].as_str() {
+        Some("connected") => {
+            *kept = Some((now, fresh.clone()));
+            fresh
+        }
+        Some("starting") => match kept {
+            Some((at, last)) if now.saturating_duration_since(*at) < CONNECTED_GRACE => last.clone(),
+            _ => {
+                *kept = None;
+                fresh
+            }
+        },
+        _ => fresh,
+    }
+}
+
 fn state(shared: &Arc<Shared>) -> Value {
-    let (lcu, _) = client(shared);
+    let (lcu, generation) = client(shared);
     let you = |champion: i64| lcu.as_ref().and_then(|lcu| your_record(shared, lcu, champion));
-    let mut state = build_state(lcu.as_deref().map(|l| l as &dyn Lcu), &|| statics_result(shared), &you);
+    state_from(shared, lcu.as_deref().map(|l| l as &dyn Lcu), generation, &you)
+}
+
+/// `generation` is the one `lcu` was handed out under.
+fn state_from(shared: &Shared, lcu: Option<&dyn Lcu>, generation: u64, you: &dyn Fn(i64) -> Option<Value>) -> Value {
+    let mut state = build_state(lcu, &|| statics_result(shared), you);
     // The client named a phase and it is not champion select: the record
     // kept for the last one is let go. An unanswered read changes nothing.
     if state["phase"].as_str().is_some_and(|phase| phase != "ChampSelect") {
         locked(&shared.app).mine.forget();
+    }
+    if lcu.is_some() {
+        let mut app = locked(&shared.app);
+        // Not when the client closed or changed while it was being asked.
+        if app.generation == generation {
+            state = settled(state, &mut app.state_last, Instant::now());
+        }
     }
     // Both from memory: the watcher keeps them, nothing is looked up here.
     let (last, deadlock) = {
@@ -736,6 +829,45 @@ fn lookup(shared: &Arc<Shared>, body: &Value) -> Result<Value, String> {
         Loaded::Failed(_) => None,
     };
     scout::lookup(&*lcu, id, &|id| champion_name(statics.as_deref(), id))
+}
+
+/// The signed-in player's id, to mark their row in a match. Read from the
+/// client once and kept while that client stays open. No lock is held
+/// while the client is asked.
+fn viewer(shared: &Shared, lcu: &dyn Lcu, generation: u64) -> Option<String> {
+    if let Some(puuid) = locked(&shared.app).puuid.clone() {
+        return Some(puuid);
+    }
+    let puuid = scout::own_puuid(lcu)?;
+    let mut app = locked(&shared.app);
+    if app.generation == generation {
+        app.puuid = Some(puuid.clone());
+    }
+    Some(puuid)
+}
+
+fn failed(status: u16, why: &str) -> Reply {
+    Reply::json(status, json!({"error": why}))
+}
+
+/// One finished game. 409 while the client is closed or the champion names
+/// are still loading (the same as a lookup), 502 when the match cannot be had.
+fn match_reply(shared: &Arc<Shared>, id: u64) -> Reply {
+    let (lcu, generation) = client(shared);
+    let Some(lcu) = lcu else { return failed(409, CLIENT_CLOSED) };
+    match statics_now(shared) {
+        Loaded::Ready(statics) => match_from(shared, &*lcu, &statics, generation, id),
+        Loaded::Loading => failed(409, NAMES_LOADING),
+        Loaded::Failed(why) => failed(502, &why),
+    }
+}
+
+fn match_from(shared: &Shared, lcu: &dyn Lcu, statics: &Statics, generation: u64, id: u64) -> Reply {
+    let viewer = viewer(shared, lcu, generation);
+    match scout::match_detail(lcu, statics, id, viewer.as_deref()) {
+        Ok(detail) => Reply::json(200, detail),
+        Err(why) => failed(502, &why),
+    }
 }
 
 fn apply(shared: &Arc<Shared>, body: &Value) -> Result<Value, String> {
@@ -808,6 +940,8 @@ enum Slow {
     Icon { icon: Icon, url: String },
     DeadlockImage { kind: String, id: String },
     DeadlockApi { path: String, query: String },
+    /// One finished League game, asked of the client.
+    Match { id: u64 },
 }
 
 /// Either the answer, made at once from memory, disk and the League
@@ -844,13 +978,16 @@ fn plan(found: Route, path: &str, query: &str, body: &Value, shared: &Arc<Shared
         Route::Image => plan_image(path, shared),
         Route::Deadlock if query.len() > MAX_DEADLOCK_QUERY => Plan::Ready(Reply::json(404, json!({"error": "Not found."}))),
         Route::Deadlock => Plan::Slow(Slow::DeadlockApi { path: path.to_string(), query: query.to_string() }),
+        Route::Match(id) => Plan::Slow(Slow::Match { id }),
         _ => Plan::Ready(answer(found, path.starts_with("/api/"), body, shared)),
     }
 }
 
-/// Does the slow work. No lock is held while the network is asked.
-fn run_slow(slow: Slow, shared: &Shared) -> Reply {
+/// Does the slow work. No lock is held while the network or the League
+/// client is asked.
+fn run_slow(slow: Slow, shared: &Arc<Shared>) -> Reply {
     match slow {
+        Slow::Match { id } => match_reply(shared, id),
         Slow::Icon { icon, url } => match images::fetch_and_cache(&image_dir(shared), &icon, &url, &*shared.settings.fetch_image) {
             Ok((content_type, bytes)) => Reply::image(content_type.into(), bytes),
             Err(miss) => {
@@ -883,7 +1020,7 @@ fn take_slow_place(slow: &AtomicUsize) -> bool {
 fn hand_off(request: Request, slow: Slow, shared: &Arc<Shared>) {
     if !take_slow_place(&shared.slow) {
         let busy = "Busy. Try again in a moment.";
-        let reply = if matches!(slow, Slow::DeadlockApi { .. }) { Reply::json(503, json!({"error": busy})) } else { Reply::text(503, busy) };
+        let reply = if matches!(slow, Slow::DeadlockApi { .. } | Slow::Match { .. }) { failed(503, busy) } else { Reply::text(503, busy) };
         return respond(request, reply);
     }
     let theirs = shared.clone();
@@ -900,13 +1037,31 @@ fn hand_off(request: Request, slow: Slow, shared: &Arc<Shared>) {
     }
 }
 
+/// Ends the program a moment from now, so that an answer already on its
+/// way still gets out. The one way lane-check stops itself: the page's
+/// Quit button and the notification area icon's Quit both come here. The
+/// icon is taken away first; nothing else needs tidying, since every file
+/// lane-check writes is written whole before it is put in place.
+pub fn quit() {
+    let stop = || {
+        std::thread::sleep(QUIT_AFTER);
+        crate::tray::remove();
+        std::process::exit(0);
+    };
+    if std::thread::Builder::new().name("quit".to_string()).spawn(stop).is_err() {
+        crate::tray::remove();
+        std::process::exit(0);
+    }
+}
+
 fn answer(found: Route, api: bool, body: &Value, shared: &Arc<Shared>) -> Reply {
     match found {
         Route::Page => Reply { status: 200, content_type: "text/html; charset=utf-8".into(), body: PAGE.into(), cache: NO_STORE },
         Route::Refused if api => Reply::json(403, json!({"error": NOT_THIS_WINDOW})),
         Route::Refused => Reply::text(403, NOT_THIS_WINDOW),
-        // Icons and the Deadlock side are planned in `plan`, never answered here.
-        Route::NotFound | Route::Image | Route::Deadlock => Reply::not_found(),
+        Route::BadRequest => failed(400, "Not a request this window understands."),
+        // Icons, matches and the Deadlock side are planned in `plan`, never answered here.
+        Route::NotFound | Route::Image | Route::Deadlock | Route::Match(_) => Reply::not_found(),
         Route::State => {
             page_seen();
             Reply::json(200, state(shared))
@@ -916,10 +1071,7 @@ fn answer(found: Route, api: bool, body: &Value, shared: &Arc<Shared>) -> Reply 
         Route::Apply => Reply::result(apply(shared, body)),
         Route::Quit => {
             // Answer first, then stop.
-            std::thread::spawn(|| {
-                std::thread::sleep(Duration::from_millis(300));
-                std::process::exit(0);
-            });
+            quit();
             Reply::json(200, json!({"stopped": true}))
         }
     }
@@ -931,6 +1083,7 @@ fn handle(mut request: Request, shared: &Arc<Shared>) {
     let found = route(&Head {
         method: request.method(),
         path,
+        query,
         host: header(&request, "Host"),
         origin: header(&request, "Origin"),
         marker: header(&request, "X-Lane-Check"),
@@ -938,7 +1091,7 @@ fn handle(mut request: Request, shared: &Arc<Shared>) {
         port: shared.settings.port,
     });
     let body = if matches!(found, Route::Lookup | Route::Apply) { body_json(&mut request) } else { Value::Null };
-    if matches!(found, Route::Page | Route::Lookup | Route::Apply | Route::Image | Route::Deadlock) {
+    if matches!(found, Route::Page | Route::Lookup | Route::Apply | Route::Image | Route::Deadlock | Route::Match(_)) {
         note_busy();
     }
     // A panic while answering costs this one request, not the thread.
@@ -959,7 +1112,9 @@ fn work(server: &Server, shared: &Arc<Shared>) {
 /// itself, not at start and not when a game starts.
 pub fn serve(config: &Config, port: u16, cache_dir: PathBuf, open_allowed: bool) -> Result<(), String> {
     let server = Arc::new(Server::http(("127.0.0.1", port)).map_err(|e| format!("cannot open 127.0.0.1:{port}: {e}"))?);
+    let league_dir = config.league_dir.clone();
     let settings = Settings {
+        owner_gone: Box::new(move || games::league_lock_left_behind(league_dir.as_deref())),
         league_dir: config.league_dir.clone(),
         auto_apply: config.auto_apply != Some(false),
         open_allowed,
@@ -972,10 +1127,15 @@ pub fn serve(config: &Config, port: u16, cache_dir: PathBuf, open_allowed: bool)
     };
     // Starting while a game is already open must not open a second tab:
     // the League client is looked at here, Deadlock in `Shared::new`.
-    let client_was_open = find_lock(settings.league_dir.as_deref()).is_some();
-    let shared = Arc::new(Shared::new(settings, client_was_open));
+    let shared = Arc::new(Shared::new(settings, false));
+    let client_was_open = watched_lock(&shared).is_some();
+    locked(&shared.app).client_was_open = client_was_open;
     // Starting up counts as work: what it leaves behind goes back too.
     note_busy();
+    // Only now that the port is ours: a second copy never shows an icon.
+    if config.tray != Some(false) {
+        crate::tray::start(port);
+    }
 
     {
         let shared = shared.clone();
@@ -1015,10 +1175,13 @@ impl Shared {
                 scout_last: None,
                 icon_failures: HashMap::new(),
                 mine: MineCache::default(),
+                state_last: None,
+                puuid: None,
             }),
             auto: Mutex::new(Auto::default()),
             scout: Mutex::new(None),
             slow: AtomicUsize::new(0),
+            left_behind: AtomicU32::new(0),
         }
     }
 }
@@ -1049,7 +1212,234 @@ mod tests {
 
     /// A request as the page itself sends it.
     fn from_page<'a>(method: &'a Method, path: &'a str) -> Head<'a> {
-        Head { method, path, host: Some(HOST), origin: Some(ORIGIN), marker: Some("1"), fetch_site: Some("same-origin"), port: PORT }
+        Head { method, path, query: "", host: Some(HOST), origin: Some(ORIGIN), marker: Some("1"), fetch_site: Some("same-origin"), port: PORT }
+    }
+
+    #[test]
+    fn a_match_is_asked_for_by_a_number_of_up_to_twelve_digits() {
+        let asked = |query: &'static str| route(&Head { query, ..from_page(&Method::Get, "/api/match") });
+        for (query, id) in [("id=1", 1), ("id=0", 0), ("id=5123456789", 5_123_456_789), ("id=007", 7), ("id=999999999999", 999_999_999_999)] {
+            assert_eq!(asked(query), Route::Match(id), "{query}");
+        }
+        // Anything else is refused here, before the client is asked anything.
+        for query in ["", "id", "id=", "id=1234567890123", "id=-1", "id=+1", "id=1.5", "id=1e3", "id=abc", "id=1&x=2", "x=2&id=1", "id=1&id=2", "ID=1", "id=1 ", "id=%31", "id=\u{661}", "game=1"] {
+            assert_eq!(asked(query), Route::BadRequest, "{query:?}");
+        }
+        // A read like the others: no marker needed, but only from this window.
+        assert_eq!(route(&Head { query: "id=1", marker: None, origin: None, fetch_site: None, ..from_page(&Method::Get, "/api/match") }), Route::Match(1));
+        for query in ["id=1", "id=x"] {
+            assert_eq!(route(&Head { query, host: Some("evil.example:8790"), ..from_page(&Method::Get, "/api/match") }), Route::Refused);
+            assert_eq!(route(&Head { query, fetch_site: Some("cross-site"), ..from_page(&Method::Get, "/api/match") }), Route::Refused);
+            assert_eq!(route(&Head { query, ..from_page(&Method::Post, "/api/match") }), Route::NotFound);
+            assert_eq!(route(&Head { query, ..from_page(&Method::Get, "/api/match/") }), Route::NotFound);
+        }
+        // Other paths do not mind a query.
+        assert_eq!(route(&Head { query: "id=x", ..from_page(&Method::Get, "/api/state") }), Route::State);
+    }
+
+    #[test]
+    fn a_bad_match_number_is_a_400_and_a_good_one_is_slow_work() {
+        let dir = tempfile::tempdir().unwrap();
+        let release = Arc::new(AtomicBool::new(false));
+        let gate = release.clone();
+        let shared = shared(dir.path(), Box::new(move |file| {
+            while !gate.load(Ordering::SeqCst) {
+                std::thread::sleep(Duration::from_millis(5));
+            }
+            sample_file(file)
+        }));
+        let ask = |query: &'static str| {
+            let found = route(&Head { query, ..from_page(&Method::Get, "/api/match") });
+            plan(found, "/api/match", query, &Value::Null, &shared)
+        };
+        let reply = ready(ask("id=nope"));
+        assert_eq!((reply.status, &*reply.content_type, text(&reply).contains("\"error\"")), (400, "application/json", true));
+        // Never on a request worker: the client is asked on a thread of its own.
+        assert_eq!(slow(ask("id=9001")), Slow::Match { id: 9001 });
+        // With the client closed that thread says so, as the other League routes do.
+        let reply = run_slow(Slow::Match { id: 9001 }, &shared);
+        assert_eq!((reply.status, text(&reply)), (409, json!({"error": CLIENT_CLOSED}).to_string().as_str()));
+        // The client is open and the champion names are not there yet.
+        client_opens(dir.path());
+        let reply = match_reply(&shared, 9001);
+        assert_eq!((reply.status, text(&reply).contains(NAMES_LOADING)), (409, true));
+        release.store(true, Ordering::SeqCst);
+    }
+
+    #[test]
+    fn a_match_marks_the_signed_in_player_and_asks_who_that_is_once() {
+        let dir = tempfile::tempdir().unwrap();
+        let shared = shared(dir.path(), Box::new(sample_file));
+        let (client, statics) = (CountingClient::new(), statics::tests::sample());
+        client.hold.store(true, Ordering::SeqCst);
+        let (theirs, lcu) = (shared.clone(), client.clone());
+        let first = std::thread::spawn(move || match_from(&theirs, &*lcu, &statics::tests::sample(), 0, 9001));
+        wait_until("the client is being asked", || client.asked() == 1);
+        // No lock is held while the client is asked.
+        assert!(shared.app.try_lock().is_ok() && shared.auto.try_lock().is_ok() && shared.scout.try_lock().is_ok());
+        client.hold.store(false, Ordering::SeqCst);
+        let reply = first.join().unwrap();
+        let detail: Value = serde_json::from_str(text(&reply)).unwrap();
+        assert_eq!(reply.status, 200, "{detail}");
+        let players = |team: usize| detail["teams"][team]["players"].as_array().unwrap().clone();
+        assert_eq!((players(0).len(), players(1).len()), (1, 1));
+        assert_eq!((&players(0)[0]["you"], &players(0)[0]["name"]), (&json!(true), &json!("Me#NA1")));
+        assert!(players(1)[0].get("you").is_none());
+        // Who is signed in was asked once; the next match asks for the match only.
+        assert_eq!(*client.asked.lock().unwrap(), ["/lol-summoner/v1/current-summoner", "/lol-match-history/v1/games/9001"]);
+        assert_eq!(match_from(&shared, &*client, &statics, 0, 9001).status, 200);
+        assert_eq!(client.asked(), 3);
+        // A match the client does not have: 502 with the reason.
+        let reply = match_from(&shared, &*client, &statics, 0, 9002);
+        let said: Value = serde_json::from_str(text(&reply)).unwrap();
+        assert_eq!(reply.status, 502);
+        assert!(said["error"].as_str().is_some_and(|why| !why.is_empty()), "{said}");
+        // Another client appears: who is signed in there is asked again,
+        // and an answer for the old one is not kept.
+        locked(&shared.app).sync(Some(Lock { port: 4000, token: "pw".to_string() }));
+        assert!(locked(&shared.app).puuid.is_none());
+        assert_eq!(match_from(&shared, &*client, &statics, 0, 9001).status, 200);
+        assert!(locked(&shared.app).puuid.is_none());
+        assert_eq!(match_from(&shared, &*client, &statics, 1, 9001).status, 200);
+        assert_eq!(locked(&shared.app).puuid.as_deref(), Some("me-1"));
+    }
+
+    /// A client that is connected, and answers or not as the test says.
+    struct Flaky {
+        answers: AtomicBool,
+        phase: Mutex<&'static str>,
+    }
+
+    impl Lcu for Flaky {
+        fn get(&self, path: &str) -> Result<(u16, String), String> {
+            if !self.answers.load(Ordering::SeqCst) {
+                return Err("no answer".to_string());
+            }
+            match path {
+                "/lol-gameflow/v1/gameflow-phase" => Ok((200, format!("\"{}\"", self.phase.lock().unwrap()))),
+                "/lol-summoner/v1/current-summoner" => Ok((200, r#"{"gameName":"Me","tagLine":"NA1","summonerLevel":30}"#.to_string())),
+                _ => Ok((404, "{}".to_string())),
+            }
+        }
+        fn post(&self, path: &str, _: &str) -> Result<(u16, String), String> {
+            panic!("reading the state never writes: POST {path}")
+        }
+        fn put(&self, path: &str, _: &str) -> Result<(u16, String), String> {
+            panic!("reading the state never writes: PUT {path}")
+        }
+        fn patch(&self, path: &str, _: &str) -> Result<(u16, String), String> {
+            panic!("reading the state never writes: PATCH {path}")
+        }
+    }
+
+    #[test]
+    fn one_unanswered_read_does_not_turn_a_connected_client_into_a_starting_one() {
+        let dir = tempfile::tempdir().unwrap();
+        let shared = shared(dir.path(), Box::new(sample_file));
+        let client = Flaky { answers: AtomicBool::new(false), phase: Mutex::new("Lobby") };
+        let read = |generation: u64| state_from(&shared, Some(&client), generation, &|_| None);
+        // A client that has not answered yet is starting.
+        assert_eq!(read(0)["client"], "starting");
+        client.answers.store(true, Ordering::SeqCst);
+        let good = read(0);
+        assert_eq!((&good["client"], &good["phase"], &good["summoner"]["name"]), (&json!("connected"), &json!("Lobby"), &json!("Me")));
+        // It stops answering (busy, or the kept connection was dropped):
+        // still connected, as it last answered, and both games still named.
+        client.answers.store(false, Ordering::SeqCst);
+        for _ in 0..3 {
+            let kept = read(0);
+            assert_eq!(kept, good);
+            assert_eq!(kept["games"]["lol"]["running"], true);
+        }
+        // It answers again: what it says now, not the copy.
+        *client.phase.lock().unwrap() = "Matchmaking";
+        client.answers.store(true, Ordering::SeqCst);
+        assert_eq!(read(0)["phase"], "Matchmaking");
+        // Silent for longer than the grace: starting, and the copy is gone.
+        client.answers.store(false, Ordering::SeqCst);
+        if let Some((at, _)) = locked(&shared.app).state_last.as_mut() {
+            *at -= CONNECTED_GRACE;
+        }
+        assert_eq!(read(0)["client"], "starting");
+        assert!(locked(&shared.app).state_last.is_none());
+        // A different client (it was closed and opened again) starts from
+        // nothing: what the old one said is not shown for the new one.
+        client.answers.store(true, Ordering::SeqCst);
+        assert_eq!(read(0)["client"], "connected");
+        locked(&shared.app).sync(Some(Lock { port: 4000, token: "pw".to_string() }));
+        client.answers.store(false, Ordering::SeqCst);
+        assert_eq!(read(1)["client"], "starting");
+        // An answer that belongs to the old client is not kept for the new one.
+        client.answers.store(true, Ordering::SeqCst);
+        assert_eq!(read(0)["client"], "connected");
+        assert!(locked(&shared.app).state_last.is_none());
+        // Closed is closed at once, whatever was kept.
+        assert_eq!(state_from(&shared, None, 1, &|_| None)["client"], "closed");
+    }
+
+    #[test]
+    fn a_lockfile_left_behind_by_a_client_that_is_gone_reads_as_closed() {
+        let dir = tempfile::tempdir().unwrap();
+        let (gone, asked) = (Arc::new(AtomicBool::new(true)), Arc::new(AtomicUsize::new(0)));
+        let (is_gone, count) = (gone.clone(), asked.clone());
+        let owner_gone: OwnerGone = Box::new(move || {
+            count.fetch_add(1, Ordering::SeqCst);
+            is_gone.load(Ordering::SeqCst)
+        });
+        let shared = shared_with_owner(dir.path(), Box::new(sample_file), no_icons(), Box::new(Deadlock::default), owner_gone);
+        // No lockfile: nobody is asked whether its client is gone.
+        tick(&shared);
+        assert_eq!(asked.load(Ordering::SeqCst), 0);
+        // A lockfile whose client is gone: closed, for the watcher (no
+        // window opens, nothing is loaded) and for every request, at once.
+        client_opens(dir.path());
+        let looks = |open_allowed: bool| {
+            let lock = watched_lock(&shared);
+            locked(&shared.app).note_games(lock.is_some(), Deadlock::default(), open_allowed, None)
+        };
+        assert!(!looks(true));
+        tick(&shared);
+        let start = Instant::now();
+        let now = state(&shared);
+        assert_eq!((&now["client"], &now["games"]["lol"]["running"]), (&json!("closed"), &json!(false)));
+        assert_eq!(scout_step(&shared), json!({"active": false}));
+        assert_eq!(lookup(&shared, &json!({"id": "A#B"})).unwrap_err(), CLIENT_CLOSED);
+        assert_eq!(match_reply(&shared, 1).status, 409);
+        assert!(start.elapsed() < Duration::from_secs(1), "nothing is asked of a client that is gone");
+        let app = locked(&shared.app);
+        assert!(app.conn.is_none() && !app.statics.loading && app.statics.loaded.is_none() && !app.client_was_open);
+        drop(app);
+        // Requests never ask about the client's process themselves.
+        assert_eq!(asked.load(Ordering::SeqCst), 2);
+        // The client starts: it writes a new port, which a request believes
+        // at once, before the watcher's next look.
+        std::fs::write(dir.path().join("lockfile"), "LeagueClient:9:4001:pw:https").unwrap();
+        gone.store(false, Ordering::SeqCst);
+        assert!(client(&shared).0.is_some());
+        // And the watcher sees a client that just appeared: the window may open.
+        assert!(looks(true));
+        assert_eq!(shared.left_behind.load(Ordering::Relaxed), 0);
+        // The same port again in a later lockfile is believed too.
+        std::fs::write(dir.path().join("lockfile"), "LeagueClient:9:4000:pw:https").unwrap();
+        assert!(client(&shared).0.is_some());
+    }
+
+    #[test]
+    fn the_kept_answer_is_used_only_for_a_client_that_just_answered() {
+        let now = Instant::now();
+        let (connected, starting, closed) = (json!({"client": "connected", "phase": "Lobby"}), json!({"client": "starting"}), json!({"client": "closed"}));
+        let mut kept = None;
+        assert_eq!(settled(starting.clone(), &mut kept, now), starting);
+        assert_eq!(settled(connected.clone(), &mut kept, now), connected);
+        assert_eq!(settled(starting.clone(), &mut kept, now + CONNECTED_GRACE - Duration::from_millis(1)), connected);
+        assert!(kept.is_some());
+        assert_eq!(settled(starting.clone(), &mut kept, now + CONNECTED_GRACE), starting);
+        assert!(kept.is_none());
+        // Each good answer starts the time again.
+        settled(connected.clone(), &mut kept, now);
+        settled(connected.clone(), &mut kept, now + CONNECTED_GRACE);
+        assert_eq!(settled(starting.clone(), &mut kept, now + CONNECTED_GRACE * 2 - Duration::from_millis(1)), connected);
+        assert_eq!(settled(closed.clone(), &mut kept, now), closed);
     }
 
     #[test]
@@ -1239,9 +1629,11 @@ mod tests {
         assert_eq!(games(&shared)["deadlock"]["running"], false);
         tick(&shared);
         assert_eq!(games(&shared), json!({"lol": {"running": false}, "deadlock": {"running": true, "installed": true}}));
-        // The League client appears too: both, side by side. (Nothing
-        // listens behind this lockfile, so the client counts as starting.)
-        client_opens(dir.path());
+        // The League client appears too: both, side by side. (What listens
+        // behind this lockfile hangs up at once, so the client counts as
+        // starting. With nothing listening at all, Windows takes two
+        // seconds to say so, for each of the reads below.)
+        client_opens_and_hangs_up(dir.path());
         tick(&shared);
         let state_now = state(&shared);
         assert_eq!(state_now["client"], "starting");
@@ -1326,7 +1718,13 @@ mod tests {
 
     /// The same, with a fake in place of the look for Deadlock.
     fn shared_with_games(dir: &Path, fetch: Fetch, fetch_image: FetchImage, probe: Probe) -> Arc<Shared> {
+        shared_with_owner(dir, fetch, fetch_image, probe, Box::new(|| false))
+    }
+
+    /// The same, with a fake in place of "is the lockfile's client gone".
+    fn shared_with_owner(dir: &Path, fetch: Fetch, fetch_image: FetchImage, probe: Probe, owner_gone: OwnerGone) -> Arc<Shared> {
         let settings = Settings {
+            owner_gone,
             league_dir: dir.to_str().map(str::to_string),
             auto_apply: false,
             open_allowed: false,
@@ -1586,6 +1984,10 @@ mod tests {
             }
             let body = if path == "/lol-summoner/v1/current-summoner" {
                 r#"{"puuid":"me-1"}"#
+            } else if path == "/lol-match-history/v1/games/9001" {
+                r#"{"participants":[{"participantId":1,"teamId":100,"championId":266,"stats":{"win":true,"kills":3,"goldEarned":9000}},{"participantId":2,"teamId":200,"championId":1,"stats":{"win":false,"kills":1,"goldEarned":7000}}],"participantIdentities":[{"participantId":1,"player":{"puuid":"me-1","gameName":"Me","tagLine":"NA1"}},{"participantId":2,"player":{"puuid":"other-2","gameName":"Them","tagLine":"EUW"}}]}"#
+            } else if path == "/lol-match-history/v1/games/9002" {
+                return Ok((404, "{}".to_string()));
             } else if path.starts_with("/lol-match-history/") && self.games.load(Ordering::SeqCst) {
                 r#"{"games":{"games":[{"participants":[{"championId":266,"stats":{"win":true}}]},{"participants":[{"championId":1,"stats":{"win":false}}]}]}}"#
             } else if path.starts_with("/lol-champion-mastery/") {
@@ -1725,6 +2127,15 @@ mod tests {
 
     fn client_opens(dir: &Path) {
         std::fs::write(dir.join("lockfile"), "LeagueClient:9:4000:pw:https").unwrap();
+    }
+
+    /// A lockfile that names a port where every connection is accepted and
+    /// closed at once: a client that is there and says nothing, quickly.
+    fn client_opens_and_hangs_up(dir: &Path) {
+        let listener = std::net::TcpListener::bind(("127.0.0.1", 0)).unwrap();
+        let port = listener.local_addr().unwrap().port();
+        std::thread::spawn(move || listener.incoming().for_each(drop));
+        std::fs::write(dir.join("lockfile"), format!("LeagueClient:9:{port}:pw:https")).unwrap();
     }
 
     fn sample_file(file: &str) -> Result<String, String> {

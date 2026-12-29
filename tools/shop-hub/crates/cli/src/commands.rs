@@ -19,7 +19,7 @@ use crate::adapters::{DbHostState, TrackDetect};
 use crate::cli::{AlertsCmd, Cli, Cmd, DeadlinesCmd, KeysCmd, OffersCmd, OrdersCmd, ToastsCmd, TrackCmd, WatchCmd};
 use crate::runner::{self, ItemCheck, ItemOutcome, Net, ShipmentCheck, TrackOutcome, TrackRun, WatchRun};
 use crate::toast::{self, Delivery, Notifier};
-use crate::{config, ops, show};
+use crate::{config, mail, ops, show};
 
 /// The keys the user has, read once per run. Only whether each is set is ever shown.
 pub struct KeyInfo {
@@ -601,7 +601,7 @@ fn today(as_json: bool, env: &Env, out: Out) -> Result<(), String> {
     let db = env.db()?;
     let now = env.net.now();
     let today = show::local_day(now);
-    let mut rows: Vec<(String, String)> = deadlines::upcoming(&db, &today, 7).map_err(e2s)?.into_iter().map(|d| (d.due_on, d.what)).collect();
+    let mut rows: Vec<(String, String)> = mail::not_in_mail(&db, deadlines::upcoming(&db, &today, 7).map_err(e2s)?)?.into_iter().map(|d| (d.due_on, d.what)).collect();
     for s in db.list_shipments().map_err(e2s)? {
         let order = match &s.order_key {
             Some(k) => db.order_by_key(k).map_err(e2s)?,
@@ -625,7 +625,7 @@ fn today(as_json: bool, env: &Env, out: Out) -> Result<(), String> {
 fn deadline_done(id: i64, env: &Env, out: Out) -> Result<(), String> {
     let db = env.db()?;
     let d = db.deadline(id).map_err(e2s)?;
-    db.set_deadline_done(id, true).map_err(e2s)?;
+    mail::mark_done(&db, id)?;
     w(out, format!("Deadline {id} marked done: {} ({}).", d.what, date::pretty(&d.due_on)))
 }
 
@@ -683,6 +683,8 @@ struct CheckJson<'a> {
 
 fn check(verbose: bool, as_json: bool, env: &Env, out: Out) -> Result<(), String> {
     let db = env.db()?;
+    // An email list that cannot be read stops no package or price check; its own commands and the window say what is wrong.
+    let _ = mail::follow_mail(&db);
     let mut rng = SplitMix64::new(env.seed);
     let report = runner::run_check(&db, &env.net, &mut rng)?;
     let registered = env.notifier.registered();

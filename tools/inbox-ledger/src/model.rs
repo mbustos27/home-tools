@@ -93,6 +93,9 @@ pub struct Item {
     /// Set when this charge came after a confirmed cancellation from the same merchant.
     #[serde(default)]
     pub after_cancel: Option<String>,
+    /// Reopened after it closed by itself, so it stays open until it is done or dismissed.
+    #[serde(default)]
+    pub keep: bool,
 }
 
 impl Item {

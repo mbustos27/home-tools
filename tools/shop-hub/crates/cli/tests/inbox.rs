@@ -48,15 +48,23 @@ fn the_window_and_the_command_share_one_ledger() {
     };
     let m = b.mail_rows().unwrap();
     assert_eq!(m.open[0].group, "Now");
-    assert!(m.open[0].text.contains("Power Co $84.10: bill due today"), "{}", m.open[0].text);
-    assert!(m.open.iter().all(|r| !r.in_orders));
+    assert!(m.open[0].text == "Power Co: bill due · $84.10", "{}", m.open[0].text);
+    assert!(m.open[0].soon && !m.open[1].soon);
     let order = format!(
         r#"{{"version":1,"source":"gmail-scan","orders":[{{"merchant":"Example","merchant_host":"www.example.com","order_no":"1","ordered_on":"{today}","total_cents":4999,"currency":"USD","items":[{{"title":"Desk lamp","qty":1,"price_cents":4999}}],"return_days":20,"return_from_delivery":false}}]}}"#
     );
     std::fs::write(&file, order).unwrap();
     shop(&["orders", "ingest", file.to_str().unwrap()]);
-    let twice: Vec<u32> = b.mail_rows().unwrap().open.iter().filter(|r| r.in_orders).map(|r| r.id).collect();
-    assert_eq!(twice, [2], "the lamp's return is also an order's deadline");
+    let order_done = || shop_core::Db::open(&dir.join("shop.db")).unwrap().list_deadlines(true).unwrap().iter().map(|d| d.done).collect::<Vec<_>>();
+    assert_eq!(order_done(), [false], "the order gave a deadline of its own");
+    assert!(b.deadlines(3650).unwrap().is_empty(), "the lamp's return is shown once, as its email row");
+    b.mail_change(2, &MailChange::Done).unwrap();
+    assert_eq!(order_done(), [true], "putting the email row away also stops the order's reminders");
+    b.mail_change(2, &MailChange::Reopen).unwrap();
+    assert_eq!(order_done(), [false]);
+    shop(&["deadlines", "done", "1"]);
+    assert!(!ids(false).contains(&2), "and the other way round");
+    b.mail_change(2, &MailChange::Reopen).unwrap();
 
     b.mail_change(1, &MailChange::Done).unwrap();
     assert!(!shop(&["inbox", "list"]).contains("Power Co"));
@@ -72,7 +80,23 @@ fn the_window_and_the_command_share_one_ledger() {
     b.mail_change(2, &MailChange::Snooze { until: later.clone() }).unwrap();
     assert_eq!(b.mail_rows().unwrap().away.iter().find(|r| r.id == 2).unwrap().away.as_deref(), Some(format!("hidden until {later}").as_str()));
 
+    // Another order from the same store, due the same day, is not the lamp: its email row has its own order number.
+    let two = r#"[{"source":"order:example:77","kind":"return","merchant":"Example.com","what":"rug","event_date":"BASE","deadline":"LATER"},
+      {"source":"gmail:a9","kind":"trial","merchant":"Old Co","event_date":"PAST","deadline":"PAST"},
+      {"source":"gmail:b1","kind":"bill","merchant":"Water Co","event_date":"LONGAGO","deadline":"LONGAGO"}]"#;
+    let yesterday = shop_core::date::add_days(&today, -1).unwrap();
+    std::fs::write(&file, two.replace("BASE", &today).replace("LATER", &later).replace("PAST", &yesterday).replace("LONGAGO", &shop_core::date::add_days(&today, -40).unwrap())).unwrap();
+    shop(&["inbox", "ingest", file.to_str().unwrap()]);
+    let m = b.mail_rows().unwrap();
+    let bill = m.open.iter().find(|r| r.text.starts_with("Water Co")).unwrap();
+    assert_eq!((bill.group.as_str(), bill.soon), ("Older, still open", false));
+    let old = m.away.iter().find(|r| r.text.starts_with("Old Co")).unwrap();
+    assert_eq!((old.away.as_deref(), old.reopen), (Some("closed by itself: the date passed"), true));
+    b.mail_change(old.id, &MailChange::Reopen).unwrap();
+    assert!(ids(false).contains(&old.id), "a reopened one stays open");
+
     std::fs::write(home.join("ledger.json"), "{").unwrap();
+    assert_eq!(b.deadlines(3650).unwrap().len(), 1, "without the email rows the order's deadline is still shown");
     assert!(b.mail_rows().is_err(), "a damaged file is an error, not an empty list");
     let _ = std::fs::remove_dir_all(&dir);
 }

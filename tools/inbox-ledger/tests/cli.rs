@@ -161,7 +161,49 @@ fn passed_dates_stop_being_urgent_except_money_still_owed() {
     let toasts = std::fs::read_to_string(e.toast_file()).unwrap();
     assert!(toasts.contains("Phone Data") && !toasts.contains("Snack Club") && !toasts.contains("more"), "{toasts}");
     let digest = e.ok("2026-11-08", &["digest"], None);
-    assert!(digest.contains("## Date passed") && digest.contains("Hulu"), "{digest}");
+    assert!(!digest.contains("Hulu") && digest.contains("1 open, 0 kept for the record, 3 closed by themselves"), "{digest}");
+    let list = |all: &[&str]| e.ok("2026-11-08", &[&["list"], all].concat(), None);
+    assert!(!list(&[]).contains("Hulu"));
+    assert!(list(&["--all"]).contains("trial ends 7 days ago (Sun 11-01) (closed: the date passed)"), "{}", list(&["--all"]));
+
+    // Reopening one keeps it open, on every later day, until it is done; reopening it again after that works too.
+    e.ok("2026-11-08", &["reopen", "2"], None);
+    assert!(e.ok("2026-11-20", &["list"], None).contains("Hulu"));
+    assert!(e.ok("2026-11-20", &["digest"], None).contains("## Date passed, reopened"));
+    e.ok("2026-11-20", &["done", "2"], None);
+    assert!(!e.ok("2026-11-20", &["list"], None).contains("Hulu"));
+    e.ok("2026-11-20", &["reopen", "2"], None);
+    assert!(e.ok("2026-11-20", &["list"], None).contains("Hulu"));
+}
+
+#[test]
+fn money_owed_closes_only_when_a_later_email_settles_it() {
+    let e = Env::new();
+    let row = |src: &str, kind: &str, shop: &str, what: &str, day: &str, due: &str| {
+        let due = if due.is_empty() { String::new() } else { format!(r#","deadline":"{due}""#) };
+        format!(r#"{{"source":"{src}","kind":"{kind}","merchant":"{shop}","what":"{what}","event_date":"{day}"{due}}}"#)
+    };
+    let rows = [
+        row("a1", "bill", "Host Co", "Video plan", "2026-10-08", "2026-10-13"),            // 1: a charge 68 days later is not about it
+        row("a2", "bill", "Host Co", "Video plan", "2026-12-08", "2026-12-13"),            // 2: charged a week later
+        row("a3", "payment_failed", "Host Co", "video  plan", "2026-12-13", ""),          // 3: charged two days later
+        row("a4", "renewal", "Host Co", "Video plan", "2026-12-15", ""),                  // 4
+        row("b1", "payment_failed", "Movers", "balance", "2026-12-06", ""),                 // 5: failed again
+        row("b2", "payment_failed", "Movers", "balance", "2026-12-27", ""),                 // 6: the newest stays
+        row("c1", "payment_failed", "Apple", "News", "2026-12-10", ""),                   // 7: another thing from the same store
+        row("c2", "renewal", "Apple", "Storage", "2026-12-12", ""),                       // 8
+        row("d1", "payment_failed", "Films", "", "2026-12-01", ""),                       // 9: no "what" to compare
+        row("d2", "renewal", "Films", "", "2026-12-02", ""),                              // 10
+        row("e1", "bill", "Bank", "card statement", "2026-11-19", "2026-12-15"),          // 11: a newer statement pays nothing
+        row("e2", "bill", "Bank", "card statement", "2026-12-19", "2027-01-15"),          // 12
+    ];
+    e.ok("2026-12-28", &["ingest", "-"], Some(&format!("[{}]", rows.join(","))));
+    let all = e.ok("2026-12-28", &["list", "--all"], None);
+    let closed: Vec<&str> = all.lines().filter(|l| l.contains("(closed: ")).map(|l| &l[..l.find(']').unwrap() + 1]).collect();
+    assert_eq!(closed, ["[2]", "[3]", "[5]"], "{all}");
+    assert!(all.contains("(closed: charged on 2026-12-15)") && all.contains("(closed: it failed again on 2026-12-27)"), "{all}");
+    // Before the charge was made, the bill was open.
+    assert!(e.ok("2026-12-14", &["list"], None).contains("[2]"));
 }
 
 #[test]

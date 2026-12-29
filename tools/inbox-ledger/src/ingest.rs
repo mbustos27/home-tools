@@ -213,6 +213,7 @@ pub fn ingest(ledger: &mut Ledger, rows: &[(usize, Incoming)], user_policies: &[
             told_on: None,
             prev_amount_cents: None,
             after_cancel: None,
+            keep: false,
         });
         report.added.push(id);
     }

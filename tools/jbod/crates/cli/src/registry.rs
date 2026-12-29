@@ -185,7 +185,7 @@ pub const COMMANDS: &[CommandDoc] = &[
         purpose: DROPS,
         effect: SUITE,
         run_by: RunBy::AgentOk,
-        writes: "drops.jsonl and drops-state.json (none with --no-capture); drops.bad.jsonl with --repair; a dated copy of the ledger with --compact",
+        writes: "drops.jsonl and drops-state.json (none with --no-capture); drops.bad.jsonl, and a damaged drops-state.json set aside as drops-state.damaged.json, with --repair; a new dated copy of the ledger with --compact",
         flags: &["--json", "--days", "--no-capture", "--repair", "--compact"],
         ported: true,
         example: "jbod drops",

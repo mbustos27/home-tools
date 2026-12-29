@@ -2123,8 +2123,34 @@ fn a_ledger_that_was_never_kept_is_unavailable_in_status_and_never_no_drops() {
 fn a_kept_ledger_with_nothing_in_it_says_since_when() {
     let fx = Fx::new();
     let (_, out) = fx.run(&["status"]);
-    assert!(out.contains("No storage incident in the ledger since 2026-10-07 12:00."), "{out}");
+    assert!(out.contains("ledger kept since 2026-10-07 12:00"), "where the history begins is said: {out}");
+    assert!(out.contains("No storage incident in the last 14 days."), "{out}");
     assert!(out.contains("Verdict: OK"), "{out}");
+}
+
+#[test]
+fn a_drop_older_than_14_days_is_never_reported_as_none_since_the_ledger_began() {
+    let fx = Fx::new();
+    fx.no_ledger();
+    // a drop on G 20 days before the fixed "now", kept in the ledger by a capture at the time (the log still holds it, so nothing is read again)
+    fx.put("drops-events.json", &json!([ev(11, "disk", 153, "2026-10-07T12:30:00", &[r"\Device\Harddisk3\DR3"])]));
+    let (code, out) = watch_at(&fx, "2026-10-07 12:31", &["drops"]);
+    assert_eq!(code, 1, "{out}");
+    assert_eq!(fs::read_to_string(fx.home().join("drops.jsonl")).unwrap().lines().count(), 1);
+    let (_, out) = fx.run(&["status"]);
+    assert!(!out.contains("in the ledger since"), "the counts cover 14 days, not the ledger: {out}");
+    assert!(out.contains("No storage incident in the last 14 days."), "{out}");
+}
+
+#[test]
+fn a_drop_history_with_a_hole_is_never_called_quiet_in_status_or_brief() {
+    let fx = Fx::new();
+    // the Windows log now begins after the ledger's last update: a gap
+    let o = fx.cmd().env("JBOD_LOG_OLDEST", "2026-10-27 11:30").args(["status", "--brief"]).output().unwrap();
+    let brief = String::from_utf8_lossy(&o.stdout).to_string();
+    assert!(brief.contains("Drop history:"), "{brief}");
+    assert!(!brief.contains("No storage incident in the last 14 days."), "a history with a hole is not a quiet one: {brief}");
+    assert!(brief.contains("it has holes"), "{brief}");
 }
 
 #[test]
@@ -2258,6 +2284,63 @@ fn a_log_that_cannot_be_read_now_is_said_and_the_ledger_is_not_touched() {
 }
 
 #[test]
+fn a_cleared_log_is_reported_once_and_read_from_where_its_new_life_was_read_through() {
+    let fx = Fx::new();
+    fx.no_ledger();
+    let old: Vec<Value> = (100..=110).map(|r| ev(r, "disk", 153, &format!("2026-10-27T10:00:{:02}", r - 100), &[r"\Device\Harddisk3\DR3"])).collect();
+    fx.put("drops-events.json", &Value::Array(old));
+    let (_, out) = watch_at(&fx, "2026-10-27 10:01", &["drops"]);
+    assert!(out.contains("Kept 11 new event(s)"), "{out}");
+    // the log is cleared and starts over at record 1
+    fx.put(
+        "drops-events.json",
+        &json!([
+            ev(1, "disk", 153, "2026-10-27T11:00:00", &[r"\Device\Harddisk3\DR3"]),
+            ev(2, "disk", 153, "2026-10-27T11:00:01", &[r"\Device\Harddisk3\DR3"])
+        ]),
+    );
+    let (_, out) = watch_at(&fx, "2026-10-27 11:30", &["drops"]);
+    assert!(out.contains("Kept 2 new event(s)"), "{out}");
+    let resets = |fx: &Fx| {
+        let s: Value = serde_json::from_str(&fs::read_to_string(fx.home().join("drops-state.json")).unwrap()).unwrap();
+        s["gaps"].as_array().unwrap().iter().filter(|g| g["kind"] == "reset").count()
+    };
+    assert_eq!(resets(&fx), 1, "the clear is reported");
+    // later runs read on from record 2 of the new log: no new reset, nothing read again
+    for now in ["2026-10-27 11:45", "2026-10-27 12:00"] {
+        let (_, out) = watch_at(&fx, now, &["drops"]);
+        assert!(out.contains("Kept 0 new event(s)"), "{now}: {out}");
+        assert_eq!(resets(&fx), 1, "{now}: a cleared log is reported once, not on every run");
+    }
+}
+
+#[test]
+fn unreadable_ledger_lines_make_the_history_partial_and_never_clean() {
+    let fx = Fx::new();
+    fx.put("drops-events.json", &a_burst_on_g());
+    assert_eq!(watch_at(&fx, "2026-10-27 12:00", &["watch", "--scheduled"]).0, 0);
+    assert_eq!(heartbeat(&fx)["lastOkAt"], "2026-10-27T12:00:00");
+    // every line of the ledger damaged; the Windows log still holds the burst, so nothing is read again
+    let p = fx.home().join("drops.jsonl");
+    let lines = fs::read_to_string(&p).unwrap();
+    assert_eq!(lines.lines().count(), 4);
+    let garbled: String = lines.lines().map(|l| format!("{},\n", l.trim_end().trim_end_matches('}'))).collect();
+    fs::write(&p, garbled).unwrap();
+    let (code, out) = fx.run(&["drops", "--no-capture"]);
+    assert_eq!(code, 4, "a history read in part is could not determine: {out}");
+    assert!(out.contains("Drop history: partial. 4 line(s) of drops.jsonl could not be read"), "{out}");
+    assert!(!out.contains("No storage incident in the last 14 days."), "{out}");
+    let f = json_of(&fx, &["status", "--json"]);
+    assert_eq!(f["canStateOk"], false, "{f}");
+    assert!(f["unknowns"].as_array().unwrap().iter().any(|i| i["code"] == "drop-history-unavailable"), "{f}");
+    let (code, out) = watch_at(&fx, "2026-10-27 13:00", &["watch", "--scheduled"]);
+    assert_eq!(code, 4, "a scheduled run that read the history in part did not read everything: {out}");
+    let h = heartbeat(&fx);
+    assert_eq!(h["lastOkAt"], "2026-10-27T12:00:00", "the last full read stays where it was");
+    assert_eq!(h["sources"]["drops"]["state"], "unreadable", "{h}");
+}
+
+#[test]
 fn a_damaged_ledger_is_unavailable_kept_aside_and_never_written_over() {
     let fx = Fx::new();
     fx.put("drops-events.json", &a_burst_on_g());
@@ -2270,6 +2353,43 @@ fn a_damaged_ledger_is_unavailable_kept_aside_and_never_written_over() {
     assert_eq!(fs::read_to_string(fx.home().join("drops-state.json")).unwrap(), "{broken", "the damaged file is not replaced");
     assert!(fx.home().join("drops-state.json.damaged").exists(), "a copy is kept aside");
     assert_eq!(fs::read_to_string(fx.home().join("drops.jsonl")).unwrap(), "", "nothing was added");
+}
+
+#[test]
+fn the_read_only_views_of_a_damaged_ledger_write_nothing() {
+    let fx = Fx::new();
+    fs::write(fx.home().join("drops-state.json"), "{broken").unwrap();
+    for args in [&["status"][..], &["status", "--json"], &["explain", "G"], &["drops", "--no-capture"], &["doctor"]] {
+        let (_, out) = fx.run(args);
+        assert!(!fx.home().join("drops-state.json.damaged").exists(), "{args:?} kept a copy aside: {out}");
+    }
+    let (_, out) = fx.run(&["status"]);
+    assert!(out.contains("`jbod drops --repair` sets it aside"), "the way out is said: {out}");
+}
+
+#[test]
+fn drops_repair_sets_a_damaged_state_aside_starts_a_new_one_and_says_what_was_lost() {
+    let fx = Fx::new();
+    fx.no_ledger();
+    fx.put("drops-events.json", &a_burst_on_g());
+    assert_eq!(fx.run(&["drops"]).0, 1);
+    fs::write(fx.home().join("drops-state.json"), "{broken").unwrap();
+    assert_eq!(fx.run(&["watch", "--scheduled"]).0, 4, "stuck while the state is damaged");
+    let (_, out) = fx.run(&["drops", "--repair"]);
+    assert!(out.contains("drops-state.json could not be read: set aside as drops-state.damaged.json"), "{out}");
+    assert_eq!(fs::read_to_string(fx.home().join("drops-state.damaged.json")).unwrap(), "{broken", "the damaged file is kept as it was");
+    let f = json_of(&fx, &["drops", "--json", "--no-capture"]);
+    assert_eq!(f["state"], "kept", "{f}");
+    assert!(
+        f["findings"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|x| x["code"] == "drop-history-unavailable" && x["text"].as_str().unwrap().contains("set aside as drops-state.damaged.json")),
+        "what the damaged state held (where each log was read through, the holes it recorded) is not claimed: {f}"
+    );
+    assert_eq!(f["incidents"].as_array().unwrap().len(), 1, "the ledger's events are all still there: {f}");
+    assert_ne!(fx.run(&["watch", "--scheduled"]).0, 4, "no longer stuck on the damaged file");
 }
 
 #[test]

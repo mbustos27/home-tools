@@ -325,13 +325,16 @@ impl State {
             link: String::new(),
             deadline: deadline.map(date),
             away: None,
-            in_orders: false,
+            event_date: date(-3),
+            estimated: false,
+            soon: deadline.is_some_and(|d| (0..=7).contains(&d)),
+            reopen: true,
         };
         let mail = vec![
-            mail_row(1, "Now", "Cloud Example (monthly plan): payment of $12.00 failed".into(), None),
-            mail_row(2, "This week", "Video Example (trial) $15.99: trial ends in 4 days".into(), Some(4)),
-            mail_row(3, "Return window not known", "Shoes Example (sandals): return window no date".into(), None),
-            MailRow { away: Some("done".into()), ..mail_row(4, "Date passed", "Power Example $84.10: bill due 3 days ago".into(), Some(-3)) },
+            mail_row(1, "Now", "Cloud Example (monthly plan): payment failed · $12.00".into(), None),
+            mail_row(2, "This week", "Video Example: trial ends · $15.99".into(), Some(4)),
+            mail_row(3, "Return window not known", "Shoes Example: return sandals".into(), None),
+            MailRow { away: Some("done".into()), ..mail_row(4, "Date passed", "Power Example: bill due · $84.10".into(), Some(-3)) },
         ];
         let deadlines = vec![
             dl(1, o5, DeadlineKind::Return, 2, false, "Wool blanket, queen"),

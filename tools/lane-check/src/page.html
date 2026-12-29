@@ -52,11 +52,11 @@ input::placeholder{color:var(--dim)}
 .tabs button{display:flex;align-items:center;gap:7px;padding:0 14px;border:0;background:none;color:var(--mute);font-weight:600;cursor:pointer;border-bottom:2px solid transparent;border-top:2px solid transparent}
 .tabs button:hover{color:var(--ink)}
 .tabs button[aria-pressed="true"]{color:var(--ink);border-bottom-color:var(--a);background:linear-gradient(to top,var(--a-soft),transparent 70%)}
-.conn{margin-left:auto;display:flex;align-items:center;gap:8px;min-width:0;white-space:nowrap}
+.conn{margin-left:auto;display:flex;align-items:center;min-width:0;white-space:nowrap}
 .dot{width:8px;height:8px;border-radius:50%;box-shadow:inset 0 0 0 1.5px var(--dim);flex:none}
 .dot.on{background:var(--win);box-shadow:0 0 8px rgba(95,224,160,.7)}
 #who{overflow:hidden;text-overflow:ellipsis;color:var(--mute)}
-#who:not(:empty){padding-left:10px;border-left:1px solid var(--line2)}
+#who:not(:empty):before{content:"\a0·\a0"}
 
 main{max-width:1080px;margin:0 auto;padding:14px 16px 72px;display:grid;gap:12px}
 .view{display:grid;gap:12px;min-width:0}
@@ -120,12 +120,11 @@ main{max-width:1080px;margin:0 auto;padding:14px 16px 72px;display:grid;gap:12px
 @keyframes sh{to{background-position:-200% 0}}
 
 /* lookup */
+#lookup{scroll-margin-top:60px}
 .look{padding:12px 14px}
 .look form{display:flex;gap:8px}
 .look input{flex:1 1 220px;max-width:340px}
-.prof{display:flex;align-items:center;gap:12px 22px;flex-wrap:wrap;margin:14px 0 10px;padding-top:12px;border-top:1px solid var(--line)}
-.prof .id{display:flex;align-items:center;gap:12px;margin-right:auto}
-.prof h3{font-size:20px;font-weight:700;line-height:1.15}
+#league.m>:not(#lolMatch),#league:not(.m)>#lolMatch{display:none}
 .stat{display:grid;gap:2px}
 .stat b{font-size:16px;font-weight:600}
 .stat .wr{width:100%;min-width:96px}
@@ -165,10 +164,15 @@ tr.l>:first-child{box-shadow:inset 3px 0 var(--loss)}
 .tier tbody tr,tr.go{cursor:pointer}
 :is(.tier tbody tr,tr.go):hover>*{background:rgba(255,255,255,.045)}
 tr.you>*{background:var(--a-soft)}
-.teams .pn{max-width:130px}
+.teams :is(th,td){padding:5px 7px}
+.teams td:nth-child(2){width:100%;max-width:0}
+.teams .pn{max-width:none;min-width:0}
+.teams .tag{flex:none}
+.teams .box h3{display:flex;align-items:center;gap:6px;height:20px}
 .tier tbody tr.sel>*{background:var(--a-soft)}
 .tier tbody tr.sel>:first-child{box-shadow:inset 3px 0 var(--a)}
 .tier .pos{display:inline-block;width:18px;color:var(--dim);font-weight:400;font-size:12px;text-align:right}
+.pc{min-width:46px}
 .cb{position:relative;width:104px;height:6px;border-radius:3px;background:rgba(255,255,255,.09);flex:none}
 .cb:before{content:"";position:absolute;left:50%;top:-3px;bottom:-3px;width:1px;background:var(--mute)}
 .cb i{position:absolute;top:0;bottom:0;border-radius:3px;background:var(--win)}
@@ -202,6 +206,26 @@ tr.you>*{background:var(--a-soft)}
 .found button:hover{border-color:var(--a);background:var(--a-soft)}
 .found b{font-weight:600;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .found span{margin-left:auto;flex:none;font-size:12px}
+.tbar{display:flex;align-items:center;gap:12px;flex-wrap:wrap;padding:6px 4px 8px}
+.tier.flat tbody tr{cursor:default}
+.slot{display:inline-flex;align-items:center;gap:6px}
+.slot:before{content:"";width:8px;height:8px;border-radius:2px;background:var(--dim);flex:none}
+.slot.weapon:before{background:#f0a85a}
+.slot.vitality:before{background:#6fd58a}
+.slot.spirit:before{background:var(--a)}
+
+/* recent lookups */
+.recent{display:flex;align-items:center;gap:6px 8px;flex-wrap:wrap;margin-top:9px}
+.recent ul{display:flex;gap:6px;flex-wrap:wrap;min-width:0}
+.recent li{display:inline-flex;max-width:100%;border:1px solid var(--line2);border-radius:6px;background:rgba(8,10,20,.4);overflow:hidden}
+.recent button{border:0;background:none;padding:3px 9px;font-size:12.5px;cursor:pointer}
+.recent button:hover{background:var(--a-soft)}
+.recent button:focus-visible{outline-offset:-2px}
+.recent .rg{display:inline-flex;align-items:baseline;gap:7px;min-width:0;max-width:250px;white-space:nowrap}
+.recent .rg b{font-weight:500;min-width:0;overflow:hidden;text-overflow:ellipsis}
+.recent .rg span{flex:none;font-size:11.5px}
+.recent .rx{padding:3px 8px;border-left:1px solid var(--line);color:var(--mute);font-size:14px;line-height:1}
+.recent .rx:hover{color:var(--ink)}
 
 /* toast */
 .toast{position:fixed;left:50%;bottom:16px;z-index:9;transform:translateX(-50%);display:flex;align-items:center;gap:10px;width:max-content;max-width:min(620px,calc(100vw - 32px));padding:9px 10px 9px 14px;border-left:3px solid var(--loss);background:rgba(20,24,40,.92)}
@@ -244,14 +268,18 @@ tr.you>*{background:var(--a-soft)}
       <div class="head"><h2 id="scoutTitle">Live game</h2><span class="mute" id="scoutSub"></span></div>
       <div class="teams" id="teams"></div>
     </section>
-    <section class="look g" id="lookup" aria-labelledby="lookupTitle" hidden>
-      <div class="head"><h2 id="lookupTitle">Player lookup</h2></div>
-      <form id="lookupForm">
-        <input id="riotId" type="text" placeholder="Name#TAG, empty for you" aria-label="Riot ID" autocomplete="off" spellcheck="false" maxlength="60">
-        <button id="lookupGo" class="btn" type="submit">Look up</button>
-      </form>
-      <div id="result"></div>
-    </section>
+    <div class="view" id="lookup" hidden>
+      <section class="look g" aria-labelledby="lookupTitle">
+        <div class="head"><h2 id="lookupTitle">Player lookup</h2></div>
+        <form id="lookupForm">
+          <input id="riotId" type="text" placeholder="Name#TAG, empty for you" aria-label="Riot ID" autocomplete="off" spellcheck="false" maxlength="60">
+          <button id="lookupGo" class="btn" type="submit">Look up</button>
+        </form>
+        <div class="recent" id="lolRecent" hidden></div>
+      </section>
+      <div class="view" id="result"></div>
+    </div>
+    <div class="view" id="lolMatch"></div>
   </div>
   <div class="view" id="deadlock" hidden>
     <div class="tools">
@@ -270,6 +298,18 @@ tr.you>*{background:var(--a-soft)}
       </section>
       <section class="side g" id="dlSide" aria-label="Hero detail" tabindex="-1" hidden></section>
     </div>
+    <section class="tier flat g" id="dlItems" aria-label="Item list" hidden>
+      <div class="tbar">
+        <div class="seg" id="itCats" role="group" aria-label="Item category"></div>
+        <span class="mute" id="itCount" role="status"></span>
+      </div>
+      <div class="scroll" tabindex="0" role="group" aria-label="Item table">
+        <table>
+          <thead><tr id="itHead"></tr></thead>
+          <tbody id="itBody"></tbody>
+        </table>
+      </div>
+    </section>
     <div class="view" id="dlMatch" hidden></div>
     <div class="view" id="dlMe" hidden></div>
     <div class="view" id="dlFind" hidden>
@@ -278,6 +318,7 @@ tr.you>*{background:var(--a-soft)}
           <input id="dlQ" type="text" placeholder="Steam name or ID" aria-label="Steam name or ID" autocomplete="off" spellcheck="false" maxlength="60">
           <button id="dlGo" class="btn" type="submit">Search</button>
         </form>
+        <div class="recent" id="dlRecent" hidden></div>
       </section>
       <div class="view" id="dlFound"></div>
     </div>
@@ -340,6 +381,109 @@ async function post(path, body){
   return {ok: r.ok, json};
 }
 async function get(path){ const r = await fetch(path); let j = null; try { j = await r.json(); } catch {} return j && typeof j === "object" ? j : {problem: "No answer from lane-check."}; }
+
+/* ---------- shared by both games ---------- */
+function mins(v){ return v > 0 ? Math.round(v) + " min" : DASH; }
+function kda(p){ return [p.kills, p.deaths, p.assists].map(v => typeof v === "number" ? v : DASH).join("/"); }
+function res(w){ return el("span", w ? "win" : "loss", w ? "Win" : "Loss"); }
+function fact(k, v){ const s = el("div", "stat"); s.append(el("span", "lbl", k), el("b", "num", v)); return s; }
+function bigStat(label, r){
+  const g = games(r), s = fact(label, g.n ? g.w + "-" + g.l + " · " + g.p + "%" : DASH);
+  if (g.n) s.append(wr(g.p));
+  return s;
+}
+function tableBox(title, heads, rows){
+  const sec = el("section", "box g"), wrap = el("div", "scroll"), t = el("table"), head = el("thead"), hr = el("tr"), body = el("tbody");
+  heads.forEach(([h, cls]) => { const th = el("th", cls); th.scope = "col"; th.append(h); hr.append(th); });
+  body.append(...rows);
+  head.append(hr); t.append(head, body); wrap.append(t);
+  wrap.tabIndex = 0; wrap.setAttribute("role", "group"); wrap.setAttribute("aria-label", title + " table");
+  sec.setAttribute("aria-label", title);
+  sec.append(el("h3", "lbl", title), wrap);
+  return sec;
+}
+function noMatches(){ const s = el("section", "box g"); s.append(el("h3", "lbl", "Recent matches"), el("p", "mute", "No recent matches.")); s.style.paddingBottom = "10px"; return s; }
+/* Row header: icon and name. */
+function iconCell(kind, id, name){
+  const th = el("th"), c = el("span", "cell");
+  th.scope = "row";
+  c.append(pic(kind, id, 26, name), name || DASH);
+  th.append(c);
+  return th;
+}
+/* Profile header: name, a line under it, rank, records, a button at the end. */
+function profHead(name, sub, icon, rank, stats, action){
+  const head = el("div", "ph g"), id = el("div", "id"), rk = el("div", "rank");
+  id.append(el("h2", "", name || "Unknown player"));
+  if (sub) id.append(el("span", "dim num", sub));
+  if (icon) { icon.setAttribute("aria-hidden", "true"); rk.append(icon); }
+  rk.append(fact("Rank", rank));
+  head.append(id, rk, ...stats);
+  if (action) head.append(action);
+  return head;
+}
+/* rows: [row header, matches, win rate, KDA]. */
+function mostPlayed(label, rows){
+  return tableBox("Most played", [[label], ["Matches", "r"], ["Win rate"], ["KDA", "r"]], rows.map(([th, n, w, k]) => {
+    const tr = el("tr");
+    tr.append(th, el("td", "r", count(n)), rate(w), el("td", "r", typeof k === "number" ? k.toFixed(1) : k || DASH));
+    return tr;
+  }));
+}
+/* Last cell of a match row: a Match button. The whole row opens the match too. */
+function matchCell(tr, m, label, go){
+  const td = el("td", "r");
+  if (m.match_id == null) return td;
+  const b = btn("btn ghost sm", "Match");
+  b.setAttribute("aria-label", "Match: " + label);
+  b.addEventListener("click", go);
+  tr.classList.add("go");
+  tr.addEventListener("click", e => { if (!e.target.closest("button")) { b.focus(); go(); } });
+  td.append(b);
+  return td;
+}
+/* Recent lookups of one game, kept in this browser: newest first, no doubles, at most 6.
+   An entry is {t: the text shown, id: a number as text (optional)}. `run` repeats the lookup of an entry. */
+function recents(box, key, input, run){
+  const ok = e => !!e && typeof e === "object" && typeof e.t === "string" && !!e.t.trim() && e.t.length <= 60 && (e.id === undefined || (typeof e.id === "string" && /^\d{1,20}$/.test(e.id)));
+  const twin = (a, b) => (a.id || a.t).toLowerCase() === (b.id || b.t).toLowerCase();
+  const tidy = es => { const out = []; list(es).forEach(e => { if (ok(e) && out.length < 6 && !out.some(o => twin(o, e))) out.push(e.id === undefined ? {t: e.t} : {t: e.t, id: e.id}); }); return out; };
+  /* Stored text that is too long, not a list, or holds odd entries is not used. */
+  function read(){
+    const raw = store(key);
+    if (typeof raw !== "string" || raw.length > 2000) return [];
+    try { return tidy(JSON.parse(raw)); } catch { return []; }
+  }
+  function draw(){
+    const es = read(), ul = el("ul"), held = box.contains(document.activeElement) ? document.activeElement.dataset.k : undefined;
+    ul.setAttribute("aria-label", "Recent lookups");
+    es.forEach(e => {
+      const li = el("li"), go = btn("rg", ""), x = btn("rx", "×");
+      go.dataset.k = (e.id || e.t).toLowerCase();
+      go.title = e.t;
+      go.setAttribute("aria-label", "Look up " + e.t + (e.id ? ", ID " + e.id : ""));
+      go.append(el("b", "", e.t));
+      if (e.id) go.append(el("span", "dim num", "ID " + e.id));
+      go.addEventListener("click", () => run(e));
+      x.setAttribute("aria-label", "Remove " + e.t + (e.id ? ", ID " + e.id : "") + " from recent lookups");
+      x.addEventListener("click", () => {
+        const at = [...ul.children].indexOf(li);
+        store(key, JSON.stringify(read().filter(o => !twin(o, e))));
+        const left = draw();
+        (left[Math.min(at, left.length - 1)] || input).focus();
+      });
+      li.append(go, x);
+      ul.append(li);
+    });
+    box.hidden = !es.length;
+    box.replaceChildren(el("span", "lbl", "Recent"), ul);
+    const all = [...ul.querySelectorAll(".rg")], again = held === undefined ? null : all.find(b => b.dataset.k === held);
+    if (again) again.focus();
+    return all;
+  }
+  draw();
+  return e => { if (!ok(e)) return; store(key, JSON.stringify(tidy([e, ...read()]))); draw(); };
+}
 
 /* ---------- League: champion select ---------- */
 /* The champion goes along so the server can refuse if it changed since the list was drawn. */
@@ -467,43 +611,35 @@ function drawScout(j){
 }
 
 /* ---------- League: lookup ---------- */
-function bigStat(label, r){
-  const g = games(r), s = el("div", "stat");
-  s.append(el("span", "lbl", label), el("b", "num", g.n ? g.w + "-" + g.l + " · " + g.p + "%" : DASH));
-  if (g.n) s.append(wr(g.p));
-  return s;
-}
+/* One player: header, most played, match list. Nothing is redrawn for the same answer. */
 function drawResult(j){
-  const prof = el("div", "prof"), id = el("div", "id"), text = el("div"), rank = el("div", "stat"), matches = list(j.matches);
-  text.append(el("h3", "", j.name || "Unknown player"), el("span", "mute", j.level ? "Level " + j.level : ""));
-  if (j.tier) id.append(pic("lol/rank", j.tier, 52, "", "bare"));
-  id.append(text);
-  rank.append(el("span", "lbl", "Rank"), el("b", "", j.rank || DASH));
-  prof.append(id, rank, bigStat("Ranked", j.ranked), bigStat("Last " + (matches.length || 20), j.recent));
-  if (!matches.length) return $("result").replaceChildren(prof, el("p", "mute", "No recent matches."));
-  const wrap = el("div", "scroll"), t = el("table"), head = el("thead"), hr = el("tr"), body = el("tbody");
-  t.append(el("caption", "vh", "Last " + matches.length + (matches.length === 1 ? " match" : " matches")));
-  ["Champion", "Result", "K/D/A", "Queue", "When", "Length"].forEach(h => { const th = el("th", "", h); th.scope = "col"; hr.append(th); });
-  matches.forEach(m => {
-    const tr = el("tr", m.win ? "w" : "l"), th = el("th"), c = el("span", "cell"), res = el("td");
-    th.scope = "row";
-    c.append(pic("lol/champion", m.champion_id, 26, m.champion), m.champion || DASH);
-    th.append(c);
-    res.append(el("span", m.win ? "win" : "loss", m.win ? "Win" : "Loss"));
-    tr.append(th, res, el("td", "", m.kda || DASH), el("td", "mute", m.queue || DASH), el("td", "mute", when(m.when)), el("td", "mute", m.minutes > 0 ? m.minutes + " min" : DASH));
-    body.append(tr);
-  });
-  head.append(hr); t.append(head, body); wrap.append(t);
-  wrap.tabIndex = 0; wrap.setAttribute("role", "group"); wrap.setAttribute("aria-label", "Match list");
-  $("result").replaceChildren(prof, wrap);
+  const key = JSON.stringify(j);
+  if (key === shown) return;
+  shown = key;
+  const matches = list(j.matches), champs = list(j.champions).slice(0, 5);
+  const out = [profHead(j.name, j.level ? "Level " + j.level : "", j.tier ? pic("lol/rank", j.tier, 48, "", "bare") : null, j.rank || DASH, [bigStat("Ranked", j.ranked), bigStat("Last " + (matches.length || 20), j.recent)])];
+  if (champs.length) out.push(mostPlayed("Champion", champs.map(c => {
+    c = c || {};
+    const g = games(c);
+    return [iconCell("lol/champion", c.champion_id, c.champion), typeof c.games === "number" ? c.games : g.n, g.n ? 100 * g.w / g.n : null, c.kda];
+  })));
+  out.push(matches.length ? tableBox("Recent matches", [["Champion"], ["Result"], ["K/D/A"], ["Queue"], ["When"], ["Length"], [el("span", "vh", "Open")]], matches.map(m => {
+    m = m || {};
+    const tr = el("tr", m.win ? "w" : "l"), r = el("td");
+    r.append(res(m.win));
+    tr.append(iconCell("lol/champion", m.champion_id, m.champion), r, el("td", "", m.kda || DASH), el("td", "mute", m.queue || DASH), el("td", "mute", when(m.when)), el("td", "mute", mins(m.minutes)),
+      matchCell(tr, m, (m.champion || "champion") + (m.win ? ", Win" : ", Loss"), () => openMatch(MV.lol, m, j.name)));
+    return tr;
+  })) : noMatches());
+  $("result").replaceChildren(...out);
 }
-let selfShown = false;
+let selfShown = false, shown = "";
 async function lookup(){
-  const run = ++lookups, go = $("lookupGo");
+  const run = ++lookups, go = $("lookupGo"), typed = $("riotId").value.trim();
   set(go, "Looking up…");
   go.setAttribute("aria-busy", "true");
   let r = null;
-  try { r = await post("/api/lookup", {id: $("riotId").value.trim()}); } catch {}
+  try { r = await post("/api/lookup", {id: typed}); } catch {}
   if (run !== lookups) return;
   set(go, "Look up");
   go.removeAttribute("aria-busy");
@@ -511,7 +647,9 @@ async function lookup(){
   if (!r.ok) return say(r.json.error || "That lookup did not work.", false);
   hush();
   drawResult(r.json);
-  $("lookup").scrollIntoView({block: "nearest"});
+  if (typed) lolRecent({t: typed});
+  const y = $("lookup").getBoundingClientRect().top;
+  if (y < 48 || y > innerHeight / 2) $("lookup").scrollIntoView();
 }
 
 /* ---------- League: state ---------- */
@@ -540,7 +678,7 @@ function topBar(){
   lamp("League", on, last ? on ? "client connected" : s.client === "starting" ? "client starting" : "not running" : "");
   lamp("Deadlock", d && d.running, dt);
   if (tab === "deadlock") { set($("status"), last ? "Deadlock" + (dt ? " " + dt : "") : "Checking…"); set($("who"), me.name); return; }
-  set($("status"), !last ? "Checking…" : on ? "Connected" : s.client === "closed" ? "Client closed" : s.client === "starting" ? "Client starting" : "Not running");
+  set($("status"), !last ? "Checking…" : on ? "Client connected" : s.client === "closed" ? "Client closed" : s.client === "starting" ? "Client starting" : "Not running");
   set($("who"), on && who && who.name ? who.name + (who.tag ? "#" + who.tag : "") + (who.level ? " · Level " + who.level : "") : "");
 }
 /* A game that starts gets its tab, once, unless a tab was picked by hand in the last 2 minutes. */
@@ -571,6 +709,7 @@ function draw(s){
   set($("emptyText"), s.client === "closed" ? "Open the League client." : s.client === "starting" ? "League client is starting." : GONE);
   set($("emptySub"), s.client === "closed" || s.client === "starting" ? "" : "Start lane-check again.");
   drawPick(on ? s.pick : null);
+  if (!on || live || s.phase === "ChampSelect") lolBack();
   $("lookup").hidden = !on;
   // Nothing else to show: load your own profile once, without a click.
   if (!on) selfShown = false;
@@ -596,8 +735,32 @@ async function tick(){
 
 /* ---------- Deadlock ---------- */
 const RANKS = [["all", "All"], ["low", "Low"], ["mid", "Mid"], ["high", "High"]];
-const COLS = [["name", "Hero", 1], ["win_rate", "Win rate", -1], ["pick_rate", "Pick rate", -1], ["matches", "Matches", -1]];
-const dl = {view: "heroes", rank: "all", sort: "win_rate", dir: -1, heroes: null, at: 0, seq: 0, sel: null, selName: "", dseq: 0, from: null, match: false, mseq: 0};
+/* Columns that sort: key, label, first direction, cell class. */
+const COLS = [["name", "Hero", 1], ["win_rate", "Win rate", -1], ["pick_rate", "Pick rate", -1, "r"], ["matches", "Matches", -1, "r"]];
+const ICOLS = [["name", "Item", 1], ["slot", "Category", 1], ["cost", "Cost", 1, "r"], ["win_rate", "Win rate", -1], ["pick_rate", "Pick rate", -1, "r"], ["matches", "Matches", -1, "r"]];
+const CATS = [["all", "All"], ["weapon", "Weapon"], ["vitality", "Vitality"], ["spirit", "Spirit"]];
+const dl = {view: "heroes", rank: "all", sort: "win_rate", dir: -1, heroes: null, at: 0, seq: 0, sel: null, selName: "", dseq: 0, from: null, match: false, updated: ""};
+const it = {cat: "all", sort: "win_rate", dir: -1, items: null, at: 0, seq: 0, updated: ""};
+
+/* Header buttons that sort a table. `s` holds the table's .sort and .dir. */
+function sortHead(head, cols, s, redraw){
+  cols.forEach(([k, label, dir, cls]) => {
+    const th = el("th", cls || ""), b = btn("", label);
+    th.scope = "col"; th.dataset.k = k;
+    b.addEventListener("click", () => { if (s.sort === k) s.dir = -s.dir; else { s.sort = k; s.dir = dir; } redraw(); });
+    th.append(b);
+    head.append(th);
+  });
+}
+function markSort(head, s){ [...head.children].forEach(th => { if (th.dataset.k === s.sort) th.setAttribute("aria-sort", s.dir < 0 ? "descending" : "ascending"); else th.removeAttribute("aria-sort"); }); }
+/* Text columns sort by the alphabet, the rest as numbers. */
+function sorted(rows, s){
+  const k = s.sort, text = v => typeof v === "string" ? v : "";
+  return rows.slice().sort((a, b) => s.dir * (typeof a[k] === "string" || typeof b[k] === "string" ? text(a[k]).localeCompare(text(b[k])) : (Number(a[k]) || 0) - (Number(b[k]) || 0)));
+}
+/* The time under the rank chooser belongs to the list being shown. */
+function stamp(){ set($("dlUpdated"), dl.view === "items" ? it.updated : dl.updated); }
+function note(text, span){ const tr = el("tr"), td = el("td", "mute", text); td.colSpan = span; tr.append(td); return tr; }
 
 /* A bar that grows right of the 50% mark for a winning rate, left for a losing one. Full at 8 points. */
 function centered(v){
@@ -608,23 +771,22 @@ function centered(v){
 }
 function rate(v){
   const td = el("td"), c = el("span", "cell");
-  c.append(el("b", "", pct(v)));
+  c.append(el("b", "pc", pct(v)));
   if (typeof v === "number") c.append(centered(v));
   td.append(c);
   return td;
 }
-function skeleton(n){
+function skeleton(n, span){
   const rows = [];
-  for (let r = 0; r < n; r++) { const tr = el("tr"), td = el("td"); td.colSpan = 4; td.append(el("span", "sk")); td.firstChild.style.width = 40 + (r * 37) % 45 + "%"; tr.append(td); rows.push(tr); }
+  for (let r = 0; r < n; r++) { const tr = el("tr"), td = el("td"); td.colSpan = span || 4; td.append(el("span", "sk")); td.firstChild.style.width = 40 + (r * 37) % 45 + "%"; tr.append(td); rows.push(tr); }
   return rows;
 }
 function drawHeroes(){
   const body = $("dlBody"), at = document.activeElement && body.contains(document.activeElement) ? document.activeElement.dataset.id : null;
-  [...$("dlHead").children].forEach(th => { if (th.dataset.k === dl.sort) th.setAttribute("aria-sort", dl.dir < 0 ? "descending" : "ascending"); else th.removeAttribute("aria-sort"); });
+  markSort($("dlHead"), dl);
   if (!dl.heroes) return body.replaceChildren(...skeleton(12));
-  if (!dl.heroes.length) { const tr = el("tr"), td = el("td", "mute", "No data."); td.colSpan = 4; tr.append(td); return body.replaceChildren(tr); }
-  const k = dl.sort, rows = dl.heroes.slice().sort((a, b) => dl.dir * (k === "name" ? String(a.name).localeCompare(String(b.name)) : (Number(a[k]) || 0) - (Number(b[k]) || 0)));
-  body.replaceChildren(...rows.map((h, n) => {
+  if (!dl.heroes.length) return body.replaceChildren(note("No data.", COLS.length));
+  body.replaceChildren(...sorted(dl.heroes, dl).map((h, n) => {
     const tr = el("tr", h.id === dl.sel ? "sel" : ""), th = el("th"), c = el("span", "cell"), b = btn("lnk", h.name || DASH);
     th.scope = "row";
     b.dataset.id = h.id;
@@ -644,10 +806,51 @@ async function loadHeroes(){
   try { j = await get("/api/dl/heroes?rank=" + rank); } catch { j = {problem: GONE}; }
   if (run !== dl.seq) return;
   if (j.problem || j.error) say(j.problem || j.error, false);
-  dl.heroes = list(j.heroes);
+  dl.heroes = list(j.heroes).filter(h => h && typeof h === "object");
   dl.at = Date.now();
-  set($("dlUpdated"), j.updated > 0 ? "Updated " + when(j.updated * 1000) : "");
+  dl.updated = j.updated > 0 ? "Updated " + when(j.updated * 1000) : "";
+  stamp();
   drawHeroes();
+}
+
+/* ---------- Deadlock: items ---------- */
+function drawItems(){
+  const body = $("itBody"), n = ICOLS.length;
+  markSort($("itHead"), it);
+  [...$("itCats").children].forEach(b => b.setAttribute("aria-pressed", String(b.dataset.cat === it.cat)));
+  if (!it.items) { set($("itCount"), ""); return body.replaceChildren(...skeleton(12, n)); }
+  const rows = sorted(it.items.filter(x => it.cat === "all" || x.slot === it.cat), it);
+  set($("itCount"), it.items.length ? rows.length + (rows.length === 1 ? " item" : " items") : "");
+  if (!rows.length) return body.replaceChildren(note(it.items.length ? "No items in this category." : "No data.", n));
+  body.replaceChildren(...rows.map((x, at) => {
+    const tr = el("tr"), th = el("th"), c = el("span", "cell"), cat = el("td"), cost = el("td", "r"), label = (CATS.find(k => k[0] === x.slot && k[0] !== "all") || [])[1];
+    th.scope = "row";
+    c.append(el("span", "pos", at + 1), pic("dl/item", x.id, 26, x.name), x.name || DASH);
+    th.append(c);
+    cat.append(label ? el("span", "slot " + x.slot, label) : DASH);
+    if (typeof x.tier === "number") cost.append(el("span", "dim", "Tier " + x.tier + " · "));
+    cost.append(count(x.cost));
+    tr.append(th, cat, cost, rate(x.win_rate), el("td", "r", pct(x.pick_rate)), el("td", "r mute", count(x.matches)));
+    return tr;
+  }));
+}
+async function loadItems(){
+  const run = ++it.seq, rank = dl.rank;
+  drawItems();
+  let j;
+  try { j = await get("/api/dl/items?rank=" + rank); } catch { j = {problem: GONE}; }
+  if (run !== it.seq) return;
+  if (j.problem || j.error) say(j.problem || j.error, false);
+  it.items = list(j.items).filter(x => x && typeof x === "object");
+  it.at = Date.now();
+  it.updated = j.updated > 0 ? "Updated " + when(j.updated * 1000) : "";
+  stamp();
+  drawItems();
+}
+function setCat(cat){
+  it.cat = CATS.some(c => c[0] === cat) ? cat : "all";
+  store("lanecheck.itemcat", it.cat);
+  drawItems();
 }
 function rowsOf(title, items, each, note){
   const sec = el("div", "sec"), ul = el("ul", "rows");
@@ -724,31 +927,22 @@ function closeHero(){
   if (back) back.focus();
 }
 function setRank(rank){
-  dl.rank = rank; dl.heroes = null;
+  /* Both lists are for the old rank now. The one being shown loads at once, the other when it is opened. */
+  dl.rank = rank; dl.heroes = it.items = null; dl.seq++; it.seq++; dl.updated = it.updated = "";
   store("lanecheck.rank", rank);
   [...$("ranks").children].forEach(b => b.setAttribute("aria-pressed", String(b.dataset.rank === rank)));
-  loadHeroes();
+  stamp();
+  if (dl.view === "items") { drawHeroes(); loadItems(); } else { drawItems(); loadHeroes(); }
   if (dl.sel !== null) loadHero();
 }
 
 /* ---------- Deadlock: profiles ---------- */
-const VIEWS = [["heroes", "Heroes"], ["me", "My profile"], ["find", "Find player"]];
+const VIEWS = [["heroes", "Heroes"], ["items", "Items"], ["me", "My profile"], ["find", "Find player"]];
 const me = {key: "", at: 0, seq: 0, btn: null, name: "", id: null};
 const find = {seq: 0, n: 0, players: null, back: "find"};
 
-function mins(v){ return v > 0 ? Math.round(v) + " min" : DASH; }
 function waiting(){ const c = el("div", "center g"); c.append(el("span", "sk"), el("span", "vh", "Loading")); return c; }
 function failed(j, has){ return j.error || (!j.name && !j[has] && (j.problem || "No answer from lane-check.")) || ""; }
-function tableBox(title, heads, rows){
-  const sec = el("section", "box g"), wrap = el("div", "scroll"), t = el("table"), head = el("thead"), hr = el("tr"), body = el("tbody");
-  heads.forEach(([h, cls]) => { const th = el("th", cls); th.scope = "col"; th.append(h); hr.append(th); });
-  body.append(...rows);
-  head.append(hr); t.append(head, body); wrap.append(t);
-  wrap.tabIndex = 0; wrap.setAttribute("role", "group"); wrap.setAttribute("aria-label", title + " table");
-  sec.setAttribute("aria-label", title);
-  sec.append(el("h3", "lbl", title), wrap);
-  return sec;
-}
 /* Row header: icon and a name that opens the hero in the Heroes view. */
 function heroCell(id, name){
   const th = el("th"), c = el("span", "cell");
@@ -766,39 +960,19 @@ function heroCell(id, name){
 }
 /* One player. `action` is the button at the end of the header: Refresh, or the way back. */
 function profile(j, action){
-  const box = el("div", "view"), head = el("div", "ph g"), id = el("div", "id"), rank = el("div", "rank"), rs = el("div", "stat"), cols = el("div", "cols"), g = games(j.record);
+  const box = el("div", "view"), cols = el("div", "cols"), g = games(j.record), tier = j.rank_tier;
   const matches = list(j.matches).slice(0, 20), heroes = list(j.heroes).slice(0, 10), mates = list(j.mates).slice(0, 10);
-  id.append(el("h2", "", j.name || "Unknown player"));
-  if (j.id) id.append(el("span", "dim num", "ID " + j.id));
-  if (j.rank_tier !== undefined && j.rank_tier !== null) { rank.append(pic("dl/rank", j.rank_tier, 48, j.rank || "Rank", "bare")); rank.firstChild.setAttribute("aria-hidden", "true"); }
-  rs.append(el("span", "lbl", "Rank"), el("b", "", j.rank || "No ranked matches"));
-  rank.append(rs);
-  head.append(id, rank, bigStat("Last " + (g.n || 20), j.record), action);
-  box.append(head);
-  if (!matches.length) { const none = el("section", "box g"); none.append(el("h3", "lbl", "Recent matches"), el("p", "mute", "No recent matches.")); none.style.paddingBottom = "10px"; box.append(none); }
-  else box.append(tableBox("Recent matches", [["Hero"], ["Result"], ["K/D/A"], ["Souls", "r"], ["When"], ["Length"], [el("span", "vh", "Open")]], matches.map(m => {
+  box.append(profHead(j.name, j.id ? "ID " + j.id : "", tier === undefined || tier === null ? null : pic("dl/rank", tier, 48, j.rank || "Rank", "bare"), j.rank || "No ranked matches", [bigStat("Last " + (g.n || 20), j.record)], action));
+  box.append(matches.length ? tableBox("Recent matches", [["Hero"], ["Result"], ["K/D/A"], ["Souls", "r"], ["When"], ["Length"], [el("span", "vh", "Open")]], matches.map(m => {
     m = m || {};
-    const known = typeof m.win === "boolean", tr = el("tr", known ? m.win ? "w" : "l" : ""), res = el("td"), end = el("td", "r");
-    if (m.match_id != null) {
-      const b = btn("btn ghost sm", "Match"), go = () => openMatch(m, j.id);
-      b.setAttribute("aria-label", "Match: " + (m.hero || "hero") + (known ? m.win ? ", Win" : ", Loss" : ""));
-      b.addEventListener("click", go);
-      tr.classList.add("go");
-      tr.addEventListener("click", e => { if (!e.target.closest("button")) go(); });
-      end.append(b);
-    }
-    if (known) res.append(el("span", m.win ? "win" : "loss", m.win ? "Win" : "Loss")); else res.append(DASH);
-    if (m.abandoned) res.append(" ", el("span", "tag off", "Left"));
-    tr.append(heroCell(m.hero_id, m.hero), res, el("td", "", [m.kills, m.deaths, m.assists].map(v => typeof v === "number" ? v : DASH).join("/")),
-      el("td", "r", count(m.net_worth)), el("td", "mute", when(m.when * 1000)), el("td", "mute", mins(m.minutes)), end);
+    const known = typeof m.win === "boolean", tr = el("tr", known ? m.win ? "w" : "l" : ""), r = el("td");
+    r.append(known ? res(m.win) : DASH);
+    if (m.abandoned) r.append(" ", el("span", "tag off", "Left"));
+    tr.append(heroCell(m.hero_id, m.hero), r, el("td", "", kda(m)), el("td", "r", count(m.net_worth)), el("td", "mute", when(m.when * 1000)), el("td", "mute", mins(m.minutes)),
+      matchCell(tr, m, (m.hero || "hero") + (known ? m.win ? ", Win" : ", Loss" : ""), () => openMatch(MV.dl, m, j.id)));
     return tr;
-  })));
-  if (heroes.length) cols.append(tableBox("Most played", [["Hero"], ["Matches", "r"], ["Win rate"], ["KDA", "r"]], heroes.map(h => {
-    h = h || {};
-    const tr = el("tr");
-    tr.append(heroCell(h.id, h.name), el("td", "r", count(h.matches)), rate(h.win_rate), el("td", "r", typeof h.kda === "number" ? h.kda.toFixed(1) : DASH));
-    return tr;
-  })));
+  })) : noMatches());
+  if (heroes.length) cols.append(mostPlayed("Hero", heroes.map(h => { h = h || {}; return [heroCell(h.id, h.name), h.matches, h.win_rate, h.kda]; })));
   if (mates.length) cols.append(tableBox("Plays with", [["Player"], ["Matches", "r"], ["Win rate"]], mates.map(p => {
     p = p || {};
     const tr = el("tr"), th = el("th"), name = p.name || "Unknown player";
@@ -874,17 +1048,18 @@ async function openPlayer(id, back){
   if (j.problem) say(j.problem, false);
   const toMe = find.back === "me", b = btn("btn ghost sm", toMatch ? "Back to match" : toMe ? "Back to my profile" : find.players ? "Back to results" : "Close");
   b.addEventListener("click", () => { if (toMatch) return back(); find.seq++; drawFound(toMe ? undefined : id); if (toMe) setView("me"); else if (!box.contains(document.activeElement)) $("dlQ").focus(); });
+  dlRecent({t: String(j.name || "Unknown player").slice(0, 60), id: String(j.id === undefined || j.id === null ? id : j.id)});
   box.replaceChildren(profile(j, b));
   b.focus();
 }
-/* ---------- Deadlock: one match ---------- */
-/* Opening a match, or a player from a match, keeps the screen being left; Back puts it back as it was. */
-const nav = [], SIDES = ["Amber Hand", "Sapphire Flame"], MATCH = [["Hero"], ["Player"], ["K/D/A"], ["Souls", "r"]];
+/* ---------- one match, both games ---------- */
+/* Opening a Deadlock match, or a player from it, keeps the screen being left; Back puts it back as it was. */
+const nav = [];
 function keep(){ nav.push({v: dl.view, m: dl.match, f: [...$("dlFound").childNodes], x: [...$("dlMatch").childNodes], b: find.back, y: scrollY, a: document.activeElement}); }
 function back(){
   const s = nav.pop();
   if (!s) return;
-  find.seq++; dl.mseq++;
+  find.seq++; MV.dl.seq++;
   $("dlFound").replaceChildren(...s.f);
   $("dlMatch").replaceChildren(...s.x);
   find.back = s.b; dl.match = s.m;
@@ -892,62 +1067,75 @@ function back(){
   scrollTo(0, s.y);
   if (s.a && s.a.isConnected) s.a.focus({preventScroll: true});
 }
-function fact(k, v){ const s = el("div", "stat"); s.append(el("span", "lbl", k), el("b", "num", v)); return s; }
-function drawMatch(j, m, you, b){
-  const teams = list(j.teams).map(t => t || {}), head = el("div", "ph g"), id = el("div", "id"), grid = el("div", "teams"), focus = document.activeElement === b;
+/* The League match covers the League tab; the screen under it stays as it was. */
+function lolBack(){
+  const L = MV.lol, box = $("league");
+  if (!box.classList.contains("m")) return;
+  L.seq++;
+  box.classList.remove("m");
+  $("lolMatch").replaceChildren();
+  scrollTo(0, L.y);
+  if (L.a && L.a.isConnected) L.a.focus({preventScroll: true});
+}
+/* Per game: where it draws, team names, columns, and how one player row reads. `t` tags the row, `go` opens the player. */
+const MV = {
+  dl: {box: "dlMatch", api: "/api/dl/match?id=", img: "dl/hero", verb: "Open ", seq: 0, n: 6, sides: ["Amber Hand", "Sapphire Flame"], cols: [["Hero"], ["Player"], ["K/D/A"], ["Souls", "r"]],
+    open(){ keep(); dl.match = true; setView(dl.view); }, back,
+    row(p, you){ const own = same(p.id, me.id); return {i: p.hero_id, h: p.hero, n: p.name || (p.id == null ? "Bot" : "Unknown player"), t: own ? "You" : same(p.id, you) ? "This player" : "", go: p.id == null ? null : () => { keep(); openPlayer(p.id, "match"); }, x: [p.net_worth]}; }},
+  lol: {box: "lolMatch", api: "/api/match?id=", img: "lol/champion", verb: "Look up ", seq: 0, n: 5, sides: ["Blue side", "Red side"], cols: [["Champion"], ["Player"], ["K/D/A"], ["CS", "r"], ["Gold", "r"]],
+    open(){ this.y = scrollY; this.a = document.activeElement; $("league").classList.add("m"); }, back: lolBack,
+    row(p, you){ const n = p.name || HIDDEN; return {i: p.champion_id, h: p.champion, n, t: p.you ? "You" : same(p.name, you) ? "This player" : "", go: n.includes("#") ? () => { lolBack(); $("riotId").value = n; $("riotId").focus(); lookup(); } : null, x: [p.cs, p.gold]}; }}
+};
+function drawMatch(K, j, m, you, b){
+  const teams = list(j.teams).map(t => ({t: t || {}, rows: list(t && t.players).map(p => [p || {}, K.row(p || {}, you)])}));
+  const head = el("div", "ph g"), id = el("div", "id"), grid = el("div", "teams"), focus = document.activeElement === b;
   const won = t => typeof t.won === "boolean" ? t.won : typeof j.win_team === "number" ? t.team === j.win_team : null;
-  const side = teams.find(t => list(t.players).some(p => p && same(p.id, you)));
-  let win = side ? won(side) : null;
-  if (win === null && typeof m.win === "boolean") win = m.win;
+  /* Whose result: the player this was opened from, then the list row it was opened from, then you. */
+  const of = tag => { const x = teams.find(x => x.rows.some(r => tag ? r[1].t === tag : r[1].t)); return x ? won(x.t) : null; };
+  let win = of("This player");
+  if (win === null) win = typeof m.win === "boolean" ? m.win : of();
   id.append(el("h2", win === null ? "" : win ? "win" : "loss", win === null ? "Match" : win ? "Win" : "Loss"), el("span", "dim num", "Match " + (j.match_id || m.match_id)));
   head.append(id, fact("Length", mins(j.minutes)), fact("When", when(j.when * 1000)));
   if (j.mode) head.append(fact("Mode", j.mode));
   head.append(b);
-  teams.forEach(t => {
-    const sec = tableBox(SIDES[t.team] || "Team", MATCH, list(t.players).map(p => {
-      p = p || {};
-      const own = same(p.id, me.id), at = own || same(p.id, you), tr = el("tr", at ? "you" : ""), th = el("th"), c = el("span", "cell"), td = el("td"), pc = el("span", "cell"), name = p.name || (p.id == null ? "Bot" : "Unknown player");
-      th.scope = "row";
-      c.append(pic("dl/hero", p.hero_id, 26, p.hero), p.hero || DASH);
-      th.append(c);
-      if (p.id == null) pc.append(el("span", "pn", name));
-      else {
-        const pb = btn("lnk pn", name);
-        pb.title = name;
-        pb.setAttribute("aria-label", "Open " + name);
-        pb.addEventListener("click", () => { keep(); openPlayer(p.id, "match"); });
+  teams.forEach(({t, rows}) => {
+    const sec = tableBox(K.sides[t.team] || "Team", K.cols, rows.map(([p, r]) => {
+      const tr = el("tr", r.t ? "you" : ""), td = el("td"), pc = el("span", "cell");
+      if (r.go) {
+        const pb = btn("lnk pn", r.n);
+        pb.title = r.n;
+        pb.setAttribute("aria-label", K.verb + r.n);
+        pb.addEventListener("click", r.go);
         pc.append(pb);
-      }
-      if (at) pc.append(el("span", "tag fill", own ? "You" : "This player"));
+      } else pc.append(el("span", "pn", r.n));
+      if (r.t) pc.append(el("span", "tag fill", r.t));
       td.append(pc);
-      tr.append(th, td, el("td", "", [p.kills, p.deaths, p.assists].map(v => typeof v === "number" ? v : DASH).join("/")), el("td", "r", count(p.net_worth)));
+      tr.append(iconCell(K.img, r.i, r.h), td, el("td", "", kda(p)), ...r.x.map(v => el("td", "r", count(v))));
       return tr;
     }));
-    if (won(t)) sec.firstChild.append(" ", el("span", "tag fill", "Won"));
+    if (won(t)) sec.firstChild.append(el("span", "tag fill", "Won"));
     grid.append(sec);
   });
-  $("dlMatch").replaceChildren(head, grid);
+  $(K.box).replaceChildren(head, grid);
   if (focus) b.focus();
 }
-async function openMatch(m, you){
-  const run = ++dl.mseq, b = btn("btn ghost sm", "Back"), head = el("div", "ph g"), id = el("div", "id"), grid = el("div", "teams");
-  keep();
-  b.addEventListener("click", back);
+async function openMatch(K, m, you){
+  const run = ++K.seq, b = btn("btn ghost sm", "Back"), head = el("div", "ph g"), id = el("div", "id"), grid = el("div", "teams");
+  K.open();
+  b.addEventListener("click", K.back);
   id.append(el("span", "sk"), el("span", "vh", "Loading"));
   head.append(id, b);
-  SIDES.forEach(n => grid.append(tableBox(n, MATCH, skeleton(6))));
-  dl.match = true;
-  setView(dl.view);
-  $("dlMatch").replaceChildren(head, grid);
+  K.sides.forEach(n => grid.append(tableBox(n, K.cols, skeleton(K.n, K.cols.length))));
+  $(K.box).replaceChildren(head, grid);
   scrollTo(0, 0);
   b.focus();
   let j;
-  try { j = await get("/api/dl/match?id=" + encodeURIComponent(m.match_id)); } catch { j = {error: GONE}; }
-  if (run !== dl.mseq) return;
+  try { j = await get(K.api + encodeURIComponent(m.match_id)); } catch { j = {error: GONE}; }
+  if (run !== K.seq) return;
   const bad = failed(j, "teams");
-  if (bad) { say(bad, false); return back(); }
+  if (bad) { say(bad, false); return K.back(); }
   if (j.problem) say(j.problem, false);
-  drawMatch(j, m, you, b);
+  drawMatch(K, j, m, you, b);
 }
 async function search(){
   const q = $("dlQ").value.trim(), go = $("dlGo");
@@ -974,25 +1162,25 @@ function setView(v, user){
   dl.view = VIEWS.some(x => x[0] === v) ? v : "heroes";
   store("lanecheck.dlview", dl.view);
   [...$("dlViews").children].forEach(b => b.setAttribute("aria-pressed", String(b.dataset.v === dl.view)));
-  $("dlGrid").hidden = $("ranks").hidden = $("dlUpdated").hidden = dl.view !== "heroes";
+  $("dlGrid").hidden = dl.view !== "heroes";
+  $("dlItems").hidden = dl.view !== "items";
+  $("ranks").hidden = $("dlUpdated").hidden = dl.view !== "heroes" && dl.view !== "items";
+  stamp();
   $("dlMatch").hidden = !dl.match;
   $("dlMe").hidden = dl.match || dl.view !== "me";
   $("dlFind").hidden = dl.match || dl.view !== "find";
   if (tab !== "deadlock") return;
   if (dl.view === "heroes" && (!dl.heroes || Date.now() - dl.at > 600000)) loadHeroes();
+  if (dl.view === "items" && (!it.items || Date.now() - it.at > 600000)) loadItems();
   if (dl.view === "me" && Date.now() - me.at > 600000) loadMe();
   if (dl.view === "find" && user) $("dlQ").focus();
 }
 function buildDeadlock(){
   VIEWS.forEach(([v, label]) => { const b = btn("", label); b.dataset.v = v; b.addEventListener("click", () => setView(v, true)); $("dlViews").append(b); });
   RANKS.forEach(([rank, label]) => { const b = btn("", label); b.dataset.rank = rank; b.setAttribute("aria-pressed", String(rank === dl.rank)); b.addEventListener("click", () => { if (dl.rank !== rank) setRank(rank); }); $("ranks").append(b); });
-  COLS.forEach(([k, label, dir], n) => {
-    const th = el("th", n > 1 ? "r" : ""), b = btn("", label);
-    th.scope = "col"; th.dataset.k = k;
-    b.addEventListener("click", () => { if (dl.sort === k) dl.dir = -dl.dir; else { dl.sort = k; dl.dir = dir; } drawHeroes(); });
-    th.append(b);
-    $("dlHead").append(th);
-  });
+  CATS.forEach(([cat, label]) => { const b = btn("", label); b.dataset.cat = cat; b.addEventListener("click", () => setCat(cat)); $("itCats").append(b); });
+  sortHead($("dlHead"), COLS, dl, drawHeroes);
+  sortHead($("itHead"), ICOLS, it, drawItems);
 }
 
 /* ---------- tabs, start ---------- */
@@ -1009,6 +1197,10 @@ function show(which, hand){
 }
 const savedRank = store("lanecheck.rank");
 if (RANKS.some(r => r[0] === savedRank)) dl.rank = savedRank;
+const savedCat = store("lanecheck.itemcat");
+if (CATS.some(c => c[0] === savedCat)) it.cat = savedCat;
+const lolRecent = recents($("lolRecent"), "lanecheck.recent.lol", $("riotId"), e => { $("riotId").value = e.t; lookup(); });
+const dlRecent = recents($("dlRecent"), "lanecheck.recent.dl", $("dlQ"), e => { find.n++; find.players = null; nav.length = 0; openPlayer(e.id, "find"); });
 buildDeadlock();
 setView(store("lanecheck.dlview"));
 $("dlForm").addEventListener("submit", e => { e.preventDefault(); search(); });
@@ -1016,7 +1208,7 @@ $("tabLeague").addEventListener("click", () => show("league", true));
 $("tabDeadlock").addEventListener("click", () => show("deadlock", true));
 $("msgX").addEventListener("click", hush);
 $("lookupForm").addEventListener("submit", e => { e.preventDefault(); lookup(); });
-document.addEventListener("keydown", e => { if (e.key === "Escape" && tab === "deadlock") { if (dl.match) back(); else if (dl.view === "heroes" && dl.sel !== null) closeHero(); } });
+document.addEventListener("keydown", e => { if (e.key !== "Escape") return; if (tab === "league") lolBack(); else { if (dl.match) back(); else if (dl.view === "heroes" && dl.sel !== null) closeHero(); } });
 $("quit").addEventListener("click", async () => {
   try { await fetch("/api/quit", {method:"POST", headers:HEADERS, body:"{}"}); } catch {}
   last = null;

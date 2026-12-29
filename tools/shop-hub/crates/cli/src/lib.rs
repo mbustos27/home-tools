@@ -8,6 +8,7 @@
 //!   carrier detection for `orders ingest`.
 //! - [`backend`]: the window's backend over the real database and clients.
 //! - [`toast`]: Windows toasts (registration is the user's own command).
+//! - [`mail`]: an order's return deadline and the email row about it, kept as one.
 //! - [`more`]: Buy Check, Gift Check and Resale Search as commands and windows of shop-hub.
 //! - [`config`], [`ops`], [`show`]: config.toml, shared operations, text helpers.
 
@@ -16,6 +17,7 @@ pub mod backend;
 pub mod cli;
 pub mod commands;
 pub mod config;
+pub mod mail;
 pub mod more;
 pub mod ops;
 pub mod runner;

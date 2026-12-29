@@ -7,6 +7,7 @@ use serde::{Deserialize, Serialize};
 use crate::ingest::parse_date;
 use crate::model::{Item, Status};
 use crate::policy::Policy;
+use crate::report;
 
 pub const HOME_ENV: &str = "INBOX_LEDGER_HOME";
 const FORMAT: u32 = 1;
@@ -88,8 +89,9 @@ pub fn save(home: &Path, ledger: &Ledger) -> Result<(), String> {
     std::fs::rename(&tmp, &path).map_err(|e| format!("{} could not be replaced: {e}", path.display()))
 }
 
-/// Marks rows done, dismissed or open again, all or none, and returns them.
-pub fn set_status(home: &Path, wanted: &[u32], status: Status) -> Result<Vec<Item>, String> {
+/// Marks rows done, dismissed or open again, all or none, and returns them. A row reopened after it closed by itself as of
+/// `today` stays open.
+pub fn set_status(home: &Path, wanted: &[u32], status: Status, today: chrono::NaiveDate) -> Result<Vec<Item>, String> {
     let _held = lock(home)?;
     let mut ledger = load(home)?;
     for id in wanted {
@@ -97,9 +99,18 @@ pub fn set_status(home: &Path, wanted: &[u32], status: Status) -> Result<Vec<Ite
             return Err(format!("there is no row {id}; nothing was changed"));
         }
     }
+    let stays: Vec<u32> = if status == Status::Open {
+        // A done row would close again at once when it is reopened, so it is looked at as if it were open.
+        let mut open = ledger.clone();
+        open.items.iter_mut().filter(|i| wanted.contains(&i.id)).for_each(|i| i.status = Status::Open);
+        open.items.iter().filter(|i| wanted.contains(&i.id) && (i.keep || report::closed(&open, i, today).is_some())).map(|i| i.id).collect()
+    } else {
+        Vec::new()
+    };
     let mut out = Vec::new();
     for it in ledger.items.iter_mut().filter(|i| wanted.contains(&i.id)) {
         it.status = status;
+        it.keep = stays.contains(&it.id);
         if status == Status::Open {
             it.snoozed_until = None;
         }

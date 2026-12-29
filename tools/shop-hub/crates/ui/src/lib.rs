@@ -86,7 +86,7 @@ pub trait Backend: Send + Sync {
     /// Saves a tracking number typed in the window: detects the carrier from the number and
     /// builds the carrier's public tracking link. An unrecognised number is an Err.
     fn add_tracking(&self, number: &str, order_key: Option<&str>) -> Result<TrackingAdded, String>;
-    /// Open (not done) deadlines due from today through today + `days`, soonest first.
+    /// Open (not done) deadlines that no email row shows, due from today through today + `days`, soonest first.
     fn deadlines(&self, days: u32) -> Result<Vec<Deadline>, String>;
     fn mark_deadline_done(&self, id: i64) -> Result<(), String>;
     /// What email says is due (Inbox Ledger's file), most urgent first, then the rows put away.
@@ -109,7 +109,7 @@ pub trait Backend: Send + Sync {
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct MailRows {
     pub open: Vec<MailRow>,
-    /// Done, dismissed, or hidden until a day.
+    /// Done, dismissed, hidden until a day, closed by themselves, or kept for the record.
     pub away: Vec<MailRow>,
 }
 
@@ -122,10 +122,16 @@ pub struct MailRow {
     pub note: String,
     pub link: String,
     pub deadline: Option<String>,
-    /// For a row put away: "done", "dismissed", "hidden until 2027-01-05".
+    /// For a row put away: "done", "dismissed", "hidden until 2027-01-05", "closed by itself: the date passed".
     pub away: Option<String>,
-    /// The same store and day is already a deadline of an order.
-    pub in_orders: bool,
+    /// The day the email is about, for a row with no deadline.
+    pub event_date: String,
+    /// The deadline is worked out from the store's usual return window.
+    pub estimated: bool,
+    /// Due within a week, or something that went wrong in the last week.
+    pub soon: bool,
+    /// A row put away can be opened again. False for one that is only kept for the record.
+    pub reopen: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]

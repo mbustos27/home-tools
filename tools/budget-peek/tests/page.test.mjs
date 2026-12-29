@@ -18,7 +18,7 @@ class Node_ {
 function page(now = "2026-12-24T18:00:00", store = {}) {
   const at = {}, root = new Node_(), byId = (id) => (at[id] ??= new Node_());
   class Clock extends Date { constructor(...a) { super(...(a.length ? a : [now])); } }
-  const c = vm.createContext({ Intl, Date: Clock, document: { getElementById: byId, createElement: () => new Node_(), createElementNS: () => new Node_(), documentElement: root, querySelector: byId, addEventListener() {} }, cancelAnimationFrame() {}, setTimeout() {}, requestAnimationFrame() {}, matchMedia: () => ({ matches: true }), localStorage: { getItem: (k) => store[k] ?? null, setItem: (k, v) => { store[k] = v; } } });
+  const c = vm.createContext({ Intl, Date: Clock, document: { getElementById: byId, createElement: () => new Node_(), createElementNS: () => new Node_(), documentElement: root, querySelector: byId, addEventListener() {} }, cancelAnimationFrame() {}, setTimeout() {}, requestAnimationFrame() {}, matchMedia: () => ({ matches: true }), innerWidth: 390, getComputedStyle: () => ({ fontSize: "16px" }), localStorage: { getItem: (k) => store[k] ?? null, setItem: (k, v) => { store[k] = v; } } });
   for (const f of ["base", "top", "spend", "list", "trip", "app"]) vm.runInContext(readFileSync(join(import.meta.dirname, `../assets/${f}.js`), "utf8"), c);
   return { run: (code, v) => { c.v = v; return vm.runInContext(code, c); }, see: byId, root };
 }
@@ -36,6 +36,11 @@ test("a price typed in \"If I buy this\" is also tried on the week that starts n
   assert.equal(say(64000, 64000, true), "From Friday instead: $0 left of $640.");
   assert.equal(say(70050, 64000), "From Friday instead: about $60.50 more than that week's $640.");
   assert.deepEqual([say(0, 64000), say(null, 64000), say(500, 0)], ["", "", ""]);
+});
+
+test("the New Year look is on from Dec 26 through Jan 1", () => {
+  const { run, root } = page(), at = (d) => { run("scene(new Date(v))", d + "T12:00:00"); return root.dataset.party; };
+  assert.deepEqual(["2026-12-25", "2026-12-26", "2026-12-31", "2027-01-01", "2027-01-02", "2026-11-28"].map(at), ["", "yes", "yes", "yes", "", ""]);
 });
 
 test("the sky follows the clock and the month", () => {
@@ -93,22 +98,121 @@ test("the running week has a line at an even share of what it started with", () 
   assert.equal(show(70000, { ...p, from: "2026-12-11", to: "2026-12-17" }), "", "an older week");
 });
 
+test("a month that is over stands against the average month when the one before it is not loaded", () => {
+  const { run, see } = page("2026-12-20T09:00:00"), cat = (name, cents) => ({ name, cents, merchants: [] });
+  const month = (label, from, to, cats, before = null) => ({ label, from, to, cents: 0, covered_cents: 0, everyday_cents: cats.reduce((n, c) => n + c.cents, 0), days: [0], categories: cats, before, purchases: [{ date: from, name: "A", cents: 1, category: "Fuel" }] });
+  const last = month("Last month", "2026-11-01", "2026-11-30", [cat("Fuel", 30000), cat("Pets", 1000)]), now = month("This month", "2026-12-01", "2026-12-31", [cat("Fuel", 100)]);
+  const show = (p, older) => { run("S.usual = null; byMonth(v[1]); period(v[0], v[1])", [p, { through: "2026-12-20", weeks: [], periods: [null, null, now, last].filter(Boolean), older }]); return [see("spend-diff").textContent, see("cats-than").textContent, see("cats").textContent]; };
+  const old = (from, cents) => ({ from, everyday_cents: cents, categories: [["Fuel", cents]] }), two = [old("2026-08-01", 10000), old("2026-09-01", 20000)];
+  const [diff, than, cats] = show(last, two);
+  assert.equal(diff, "$106.67 more than an average month");
+  assert.equal(than, "Compared with an average month, over 3 full months.");
+  assert.match(cats, /Fuel \$100 more.*Pets \$7 more/);
+  assert.deepEqual(show(now, two).slice(0, 2), ["", ""], "a month still running is not compared with a whole one");
+  assert.deepEqual(show(last, []).slice(0, 2), ["", ""], "two months are no average");
+  assert.match(show({ ...last, before: { from: "2026-10-01", to: "2026-10-31", everyday_cents: 1000, categories: { Fuel: 1000 } } }, two)[0], /^\$300 more than Oct 1/, "the month before comes first when it is loaded");
+});
+
+test("the Who owes you page gets the look and the hidden amounts of this one", () => {
+  const { run } = page(), at = () => run("(() => { globalThis.location = { port: '8793' }; globalThis.URLSearchParams = v; return paybackAt('http://127.0.0.1:8795/'); })()", URLSearchParams);
+  assert.equal(at(), "http://127.0.0.1:8795/?back=8793&theme=system&size=normal&hide=");
+  run("localStorage.setItem('budget-peek.theme', 'dark'); localStorage.setItem('budget-peek.size', 'large'); S.hide = true");
+  assert.equal(at(), "http://127.0.0.1:8795/?back=8793&theme=dark&size=large&hide=1");
+});
+
+test("days still to come show the bills and the pay that fall on them", () => {
+  const { run, see } = page("2026-12-20T09:00:00");
+  const b = { upcoming: [{ date: "2026-12-22", line: "Phone", cents: 5000 }, { date: "2026-12-24", line: "Water", cents: 3000 }, { date: "2026-12-18", line: "Old", cents: 100 }, { date: "2027-01-05", line: "Rent", cents: 90000 }], payday: { date: "2026-12-24" }, weekly_pay_cents: 70000, week: null };
+  const show = (from, to, n) => {
+    const p = { label: "This month", from, to, days: Array(n).fill(100), purchases: [], categories: [] };
+    run("S.view = { budget: v[0] }; S.at = null; $('days').replaceChildren(...v[1].days.map(() => el('div', {}, el('b'), el('i'), el('span')))); dayChart(v[1], { through: '2026-12-20', periods: [v[1], null, v[1], v[1]] })", [b, p]);
+    return see("days").children.map((x) => x.children[0].textContent);
+  };
+  assert.deepEqual(show("2026-12-18", "2026-12-24", 7), ["$1", "$1", "$1", "", "$50", "", "+$700"], "pay is what shows on a day with both");
+  assert.equal(see("day-ahead").textContent, "Still to come: Phone Dec 22, $50; Paycheck Dec 24, +$700; Water Dec 24, $30.");
+  assert.deepEqual(show("2026-12-01", "2026-12-31", 31).slice(20, 25), ["", "$50", "", "$700", ""]);
+  const key = (k) => { see("days").onkeydown({ key: k, preventDefault() {} }); return [see("day-pick").textContent, see("day-list").children.map((x) => x.textContent)]; };
+  key("End");
+  assert.deepEqual(key("ArrowRight"), ["Tue, Dec 22, still to come", ["Phone bill$50"]], "a day with nothing due is passed over");
+  assert.deepEqual(key("ArrowRight"), ["Thu, Dec 24, still to come", ["Paycheck the average amount+$700", "WWater bill$30"]], "a bill with no drawing shows its first letter");
+  assert.equal(key("ArrowRight")[0], "Thu, Dec 24, still to come", "nothing further to go to");
+  key("ArrowLeft");
+  assert.equal(key("ArrowLeft")[0], "Sun, Dec 20: $1");
+  show("2026-12-14", "2026-12-20", 7);
+  assert.equal(see("day-ahead").hidden, true, "nothing is left to come in a week that is over");
+});
+
+test("the week's bar has a line at the last loaded day, except on the week's last day", () => {
+  const { run, see } = page("2026-12-20T09:00:00");
+  const at = (through) => {
+    run("hero(v)", { week: { left_cents: 60000, next_left_cents: 60000 }, spending: { through, periods: [{ from: "2026-12-14", to: "2026-12-20", everyday_cents: 10000, purchases: [], days: [] }] } });
+    return [see("week-mark").hidden, see("left-sub").textContent];
+  };
+  assert.deepEqual(at("2026-12-17"), [false, "Purchases through Dec 17, day 4 of 7. The line on the bar marks it."]);
+  assert.deepEqual(at("2026-12-20"), [true, "Purchases through Dec 20."]);
+});
+
+test("a name from the bank reads like a name", () => {
+  const { run } = page();
+  const calm = (n) => run("calm(v)", n);
+  assert.deepEqual(["CORNER MARKET", "ZELLE PAYMENT TO SAM LEE", "Zelle payment from Sam Lee", "CORNER SHOP + CA", "Zelle payment to", "AMC", "Film Club+", "A + B Books"].map(calm),
+    ["Corner Market", "Zelle to Sam Lee", "Zelle from Sam Lee", "Corner Shop", "Zelle payment to", "AMC", "Film Club+", "A + B Books"]);
+});
+
+test("a month says how many days had no spending and which had the most", () => {
+  const { run, see } = page("2026-12-20T09:00:00");
+  const say = (from, to, days, through) => {
+    const p = { label: "This month", from, to, days, purchases: [], categories: [] };
+    run("S.at = null; $('days').replaceChildren(...v[0].days.map(() => el('div', {}, el('b'), el('i'), el('span')))); dayChart(v[0], { through: v[1], periods: [v[0], null, v[0], v[0]] })", [p, through]);
+    return see("day-facts").hidden ? "" : see("day-facts").textContent;
+  };
+  const month = Array(31).fill(0);
+  month[1] = 1800; month[3] = 12360; month[4] = -500;
+  assert.equal(say("2026-12-01", "2026-12-31", month, "2026-12-06"), "3 of 6 days had no everyday spending. The most was $124 on Fri, Dec 4.", "days still to come do not count");
+  assert.equal(say("2026-12-01", "2026-12-31", month, "2026-12-02"), "", "too early to sum up");
+  assert.equal(say("2026-12-01", "2026-12-31", [900, 1800, 700, ...Array(28).fill(0)], "2026-12-03"), "All 3 days had everyday spending. The most was $18 on Wed, Dec 2.");
+  assert.equal(say("2026-12-01", "2026-12-31", Array(31).fill(0), "2026-12-20"), "");
+  assert.equal(say("2026-12-14", "2026-12-20", [100, 0, 0, 0, 0, 0, 0], "2026-12-20"), "", "a week has bars with amounts");
+});
+
+test("a month on a wide screen shows more purchases and categories", () => {
+  const { run, see } = page("2026-12-20T09:00:00");
+  const shown = (px, n) => {
+    const p = { label: "This month", from: "2026-12-01", to: "2026-12-31", cents: 0, covered_cents: 0, everyday_cents: 0, days: Array(n).fill(0), before: null,
+      purchases: Array.from({ length: 12 }, (_, i) => ({ date: "2026-12-10", name: `Store ${i}`, cents: 100, category: "Fuel", covered: false })), categories: Array.from({ length: 12 }, (_, i) => ({ name: `C${i}`, cents: 100, merchants: [] })) };
+    run("innerWidth = v[1]; period(v[0], v[2])", [p, px, { through: "2026-12-20", periods: [p, p, p, p], weeks: [] }]);
+    return ["day-list", "cats"].map((id) => see(id).children.filter((x) => !x.hidden && x.className !== "more").length);
+  };
+  assert.deepEqual([shown(390, 31), shown(1200, 31), shown(1200, 7)], [[3, 5], [6, 8], [3, 5]], "a week is short, so its lists stay short");
+});
+
 test("a year of months opens to categories, and says which month is not loaded", () => {
   const { run, see } = page("2026-12-20T09:00:00"), p = (label, from, to, cents, categories = []) => ({ label, from, to, everyday_cents: cents, categories, purchases: [{}] });
   const cat = (name, cents, covered = false) => ({ name, cents, covered }), old = (from, cents) => ({ from, everyday_cents: cents, categories: [["Fuel", cents]] });
   const periods = [p("Last month", "2026-11-01", "2026-11-30", 30000), p("This month", "2026-12-01", "2026-12-31", 9000, [cat("Coffee", 9000), cat("Rent", 80000, true)])];
-  const show = (older) => { run("byMonth(v)", { through: "2026-12-20", periods, older }); return see("months").children.map((x) => x.textContent); };
-  assert.deepEqual(show([old("2026-08-01", 10000), old("2026-09-01", 20000)]), ["Average$200Over 3 full months.Fuel$100", "Dec 2026$90$110 below the average month so far.Coffee$90", "Nov 2026$300$100 above the average month.No everyday purchases.", "Oct 2026: no purchases loaded", "Sep 2026$200The same as the average month.Fuel$200", "Aug 2026$100$100 below the average month.Fuel$100"]);
+  const all = () => see("months").children.map((x) => x.textContent), months = () => all().filter((x) => !/^20/.test(x)), year = () => all().find((x) => /^20/.test(x));
+  const show = (older) => { run("byMonth(v)", { through: "2026-12-20", periods, older }); return months(); };
+  assert.deepEqual(show([old("2026-08-01", 10000), old("2026-09-01", 20000)]), ["Average$200Over 3 full months.Fuel$100", "Dec 2026$90$110 below the average month so far.Coffee$90", "Nov 2026$300$100 above the average month.No everyday purchases.", "Oct 2026: no purchases loaded", "Sep 2026$200The same as the average month.Fuel$100 above$200", "Aug 2026$100$100 below the average month.Fuelaverage$100"]);
+  assert.equal(year(), "2026 so far$690Aug 1 to Dec 20. 1 month is not loaded.Fuel$300Coffee$90");
+  const mix = (from, a, b) => ({ from, everyday_cents: a + b, categories: [["Fuel", a], ["Pets", b]].filter((c) => c[1]) });
+  const said = show([mix("2026-08-01", 10000, 0), mix("2026-09-01", 10000, 50000), mix("2026-10-01", 70000, 0)]);
+  assert.match(said[3], /average month\. Largest difference: Fuel, \$475 above\./);
+  assert.match(said[4], /average month\. Largest difference: Pets, \$375 above\./);
+  assert.match(said[5], /below the average month\. Largest difference: Fuel, \$125 below\.Fuel/, "a category with nothing that month counts, the largest one is named");
+  assert.doesNotMatch(said[1], /Largest/, "the running month is not over");
   assert.equal(see("months-box").hidden, false);
   const many = { ...old("2026-09-01", 100), categories: ["A", "B", "C", "D", "E", "F", "G"].map((c, i) => [c, 700 - i * 100]).concat([["Car", -5000]]) };
-  assert.match(show([many])[4], /G\$1Carmoney back\$50Show 3 more$/, "every category is there, and the button counts the rest");
+  assert.match(show([many])[4], /G\$1 above\$1Carmoney back\$50Show 3 more$/, "every category is there, and the button counts the rest");
   run("byMonth(v)", { through: "2026-12-20", periods, older: [old("2026-10-01", 10000)], paid: { "2026-12-01": 45000 } });
-  assert.match(see("months").children[1].textContent, /^Dec 2026\$90[^P]*month so far\.Pay\$450Coffee/);
-  assert.doesNotMatch(see("months").children[2].textContent, /Pay/, "a month without known pay says nothing");
+  assert.match(months()[1], /^Dec 2026\$90[^P]*month so far\.Pay\$450Coffee/);
+  assert.doesNotMatch(months()[2], /Pay/, "a month without known pay says nothing");
   assert.equal(see("months-pay").hidden, false);
-  assert.doesNotMatch(see("months").children[0].textContent, /Pay/, "one running month is no average");
-  run("byMonth(v)", { through: "2026-12-20", periods, older: [old("2026-10-01", 10000), old("2026-09-01", 10000)], paid: { "2026-12-01": 90000, "2026-10-01": 40000, "2026-09-01": 20000 } });
-  assert.match(see("months").children[0].textContent, /^Average\$167Over 3 full months, pay over 2\.Pay\$300Fuel\$67$/, "without the running month");
+  assert.doesNotMatch(months()[0], /Pay/, "one running month is no average");
+  run("byMonth(v)", { through: "2026-12-20", periods, older: [old("2026-09-01", 10000), old("2026-10-01", 10000)], paid: { "2026-12-01": 90000, "2026-10-01": 40000, "2026-09-01": 20000 } });
+  assert.match(months()[0], /^Average\$167Over 3 full months, pay over 2\.Pay\$300Fuel\$67$/, "without the running month");
+  assert.match(year(), /^2026 so far\$590Sep 1 to Dec 20\. Pay is over 3 months\.Pay\$1,500Fuel\$200/, "with it");
+  run("byMonth(v)", { through: "2027-01-20", periods: [p("Last month", "2026-12-01", "2026-12-31", 30000), p("This month", "2027-01-01", "2027-01-31", 9000)], older: [old("2026-10-01", 10000), old("2026-11-01", 10000)] });
+  assert.match(year(), /^2026\$500Oct 1 to Dec 31\.Fuel/, "a new year of one month leaves the old one up");
   run("byMonth(v)", { through: "2026-12-20", periods, older: [old("2026-10-01", 10000)] });
   assert.equal(see("months-pay").hidden, true);
   show([]);
@@ -136,6 +240,13 @@ test("each subscription shows once with its last charge, and says what changed",
   assert.doesNotMatch(show([buy("2026-12-02", "News", 500)], [cafe])[1], /no charge/, "too early in the month to tell");
   assert.doesNotMatch(show([buy("2026-12-20", "News", 500)], [buy("2026-11-20", "Cafe", 400, "Coffee")])[1], /no charge/, "November is not all there");
   assert.doesNotMatch(show([buy("2026-12-20", "Store", 500), buy("2026-12-22", "Store", 900)], [cafe, buy("2026-11-20", "Store", 300)])[1], /more/, "several charges are different things");
+  assert.match(show([buy("2026-12-02", "Store", 500), buy("2026-12-22", "Store", 900)], [cafe])[1], /last charge Dec 22, 2 in December/);
+  show([buy("2026-12-20", "Film Club", 1500)], [cafe, buy("2026-11-20", "Film Club", 1500), buy("2026-11-25", "News", 500)]);
+  assert.equal(see("subs-sum").textContent, "$15 so far in December, $20 in November. 1 charged in November has no charge in December yet, $5.");
+  show([buy("2026-12-20", "Film Club", 1500)], [cafe, buy("2026-11-20", "Film Club", 1500)]);
+  assert.equal(see("subs-sum").textContent, "$15 so far in December, $15 in November.");
+  show([buy("2026-12-20", "News", 500)], [buy("2026-11-20", "News", 500)]);
+  assert.equal(see("subs-sum").hidden, true, "November is not all there");
   run("subscriptions(v)", { spending: null });
   assert.equal(see("subs-box").hidden, true);
 });
@@ -148,6 +259,19 @@ test("the amount per day shares what is left over the days that remain, today in
   assert.equal(on("2026-12-24T09:00:00", 8200), null, "the last day");
   assert.equal(on("2026-12-20T09:00:00", 51700), null, "nothing left");
   assert.equal(on("2026-12-20T09:00:00", 60000), null, "over");
+});
+
+test("how the week is worked out adds up to the number at the top, also with a price typed in", () => {
+  const { run } = page(), b = { week: { pay_cents: 90000, topup_cents: 0, share_cents: 14000, left_cents: 64462, paycheck: { date: "2026-12-24", cents: 76000 } }, weekly_pay_cents: 80000, left_week_cents: 68462, season: null };
+  const say = (w, more = 0) => JSON.parse(run("JSON.stringify(source(v[0], v[1], v[2]).map((x) => x.slice(0, 2)))", [b, w, more]));
+  const adds = (r) => { const at = r.findIndex((x) => x[0] === "This week's amount"), parts = r.slice(0, -1).filter((x, i) => i !== at); return parts.reduce((n, x) => n + x[1], 0); };
+  const on = say({ start: 64462, spent: 21611 });
+  assert.deepEqual(on.map((x) => x[0]), ["Paycheck, Dec 24", "From the pot", "Bills, one week's part", "This week's amount", "Spent so far", "Left this week"]);
+  assert.deepEqual([on.at(-1)[1], adds(on)], [42851, 42851]);
+  const over = say({ start: 64462, spent: 21611 }, 50000);
+  assert.deepEqual([over.at(-1), adds(over)], [["Over this week", 7149], -7149]);
+  const none = say(null);
+  assert.deepEqual([none, adds(none)], [[["Average pay in a week", 80000], ["Bills, one week's part", -11538], ["Left each week", 68462]], 68462]);
 });
 
 test("an over week names the day the next one starts", () => {
@@ -207,7 +331,7 @@ test("the spending card lists the newest purchases, one day at a time when a day
   const lines = () => see("day-list").children.filter((x) => !x.hidden).map((x) => x.textContent), s = { through: "2026-12-20" };
   run("period(v[0], v[1])", [p, s]);
   assert.equal(see("day-pick").textContent, "Latest purchases");
-  assert.deepEqual(lines(), ["Grand Theater Sun, Dec 20, Entertainment$25", "Kiosk Sun, Dec 20, Dining out$5", "Diner Sat, Dec 19, Dining out$20", "Cafe Fri, Dec 18, Dining out$10"], "a button for one more row would be as tall as the row");
+  assert.deepEqual(lines(), ["Sun, Dec 20$30Grand Theater Entertainment$25", "Kiosk Dining out$5", "Sat, Dec 19Diner Dining out$20", "Fri, Dec 18Cafe Dining out$10"], "a button for one more row would be as tall as the row");
   assert.equal(see("plan-box").hidden, true);
   const box = see("days"), key = (k) => box.onkeydown({ key: k, preventDefault() {} });
   key("ArrowRight");
@@ -238,7 +362,7 @@ test("purchases that arrived since the last visit are marked, first in the list,
   run("period(v[0], v[1])", [{ label: "This week", from: "2026-12-18", to: "2026-12-24", cents: 0, covered_cents: 0, everyday_cents: 0, days: [0, 0, 0, 0, 0, 0, 0], categories: [], before: null,
     purchases: [buy("2026-12-21", "Diner"), buy("2026-12-19", "Late", "2026-12-21"), buy("2026-12-20", "Old", "2026-12-20")] }, { through: "2026-12-21" }]);
   assert.equal(see("day-pick").textContent, "Latest purchases, 1 new since Dec 20");
-  assert.deepEqual(see("day-list").children.map((x) => x.textContent), ["LLate New Sat, Dec 19$10", "DDiner Mon, Dec 21$10", "OOld Sun, Dec 20$10"]);
+  assert.deepEqual(see("day-list").children.map((x) => x.textContent), ["LLate New Sat, Dec 19$10", "Mon, Dec 21DDiner $10", "Sun, Dec 20OOld $10"]);
 });
 
 test("a purchase is found by store or category, with its total, and Escape goes back", () => {
@@ -247,13 +371,19 @@ test("a purchase is found by store or category, with its total, and Escape goes 
   const s = { through: "2026-12-20", periods: [null, null, month, { from: "2026-11-01", purchases: [buy("2026-11-05", "Ride Eats", 1550, "Dining out")] }] };
   run("period(v[0], v[1])", [month, s]);
   const type = (t) => { see("find").value = t; see("find").oninput(); return [see("day-pick").textContent, see("day-list").children.map((x) => x.textContent)]; };
-  assert.deepEqual(type(" ride "), ["2 purchases, $35.50", ["Ride Eats Sat, Dec 19, Dining out$20", "Ride Eats Thu, Nov 5, Dining out$15.50"]]);
+  assert.deepEqual(type(" ride "), ["2 purchases, $35.50", ["Sat, Dec 19Ride Eats Dining out$20", "Thu, Nov 5Ride Eats Dining out$15.50"]]);
   assert.equal(type("coffee")[0], "1 purchase, $5");
   assert.deepEqual(type("zzz"), ["0 purchases, $0", ["None with that name."]]);
   assert.equal(type("")[0], "Latest purchases");
   type("ride");
   see("find").onkeydown({ key: "Escape" });
   assert.deepEqual([see("day-pick").textContent, see("find").value], ["Latest purchases", ""]);
+  type("ride");
+  see("big").onclick();
+  assert.deepEqual([see("big").textContent, see("day-list").children.map((x) => x.textContent)], ["Newest first", ["Ride Eats Sat, Dec 19, Dining out$20", "Ride Eats Thu, Nov 5, Dining out$15.50"]]);
+  assert.deepEqual([type("")[0], see("day-list").children[0].textContent], ["Largest purchases", "Ride Eats Sat, Dec 19, Dining out$20"], "the order stays when the search is emptied");
+  see("big").onclick();
+  assert.deepEqual([see("day-pick").textContent, see("big").textContent], ["Latest purchases", "Largest first"]);
   type("ride");
   see("days").onkeydown({ key: "End", preventDefault() {} });
   assert.match(see("day-pick").textContent, /^Sun, Dec 20/);
@@ -299,7 +429,7 @@ test("the shopping list shows a change at once, takes back one that fails, and t
   run("globalThis.sent = []; globalThis.budgetPeekSend = { send: async (x) => { if (globalThis.fail) throw new Error('There is no connection. Nothing was changed.'); sent.push(x); } }; shopping(v)", b);
   assert.equal(see("list-add").hidden, false);
   assert.equal(see("list-count").textContent, "2 to buy");
-  assert.equal(see("list-sum").textContent, "$5 for 1 of 2. It would leave $55 this week.");
+  assert.equal(see("list-sum").textContent, "Total $5 For 1 of 2 items. It would leave $55 this week.");
   const going = run("change([{ ...listed()[0], done: true }], '')");
   assert.equal(see("list-count").textContent, "1 to buy", "before it was sent");
   assert.equal(await going, true);
@@ -310,9 +440,9 @@ test("the shopping list shows a change at once, takes back one that fails, and t
   assert.match(see("list-said").textContent, /no connection/);
   // The computer has a newer one of the same item, and an older change does not cover it.
   run("S.view.list = v; shopping(S.view.budget)", [item("a", "Soap", 7000, false, Date.now() + 1e12), item("b", "Rice", null)]);
-  assert.equal(see("list-sum").textContent, "$70 for 1 of 2. That is $10 more than what is left this week.");
+  assert.equal(see("list-sum").textContent, "Total $70 For 1 of 2 items. That is $10 more than what is left this week.");
   run("shopping(v)", { ...b, week: { left_cents: 3000 } });
-  assert.equal(see("list-sum").textContent, "$70 for 1 of 2. Nothing is left this week.", "the week was over before the list");
+  assert.equal(see("list-sum").textContent, "Total $70 For 1 of 2 items. Nothing is left this week.", "the week was over before the list");
 });
 
 test("an item's stores are lowest per ounce first, or lowest price when a size is missing", () => {
@@ -322,8 +452,8 @@ test("an item's stores are lowest per ounce first, or lowest price when a size i
   assert.match(show(offer("Small", 449, 18), offer("Big", 699, 38)), /Lowest: Big, \$0\.18 per fl ozBigLowestseen Dec 19\$6\.99\$0\.18 per fl ozUseSmallseen/);
   assert.match(show(offer("Big", 699, 38), offer("Small", 449, null)), /Lowest: Small, \$4\.49Small/, "no size, so no price per ounce to compare");
   assert.match(show(offer("Big", 699, 38), offer("Small", 449, 1, "lb")), /Lowest: Small, \$4\.49Small/, "different units");
-  assert.match(show(offer("Bulk", 199, 100)), /^Soap×Bulk, \$1\.99Bulkseen Dec 19\$1\.99\$0\.020 per fl ozUseStorePriceSize, optionalAdd price$/);
-  assert.equal(show(), "Soap×Add a store's priceStorePriceSize, optionalAdd price");
+  assert.match(show(offer("Bulk", 199, 100)), /^SoapBulk, \$1\.99Bulkseen Dec 19\$1\.99\$0\.020 per fl ozUseStorePriceSize, optionalAdd priceNameRemove from the list$/);
+  assert.equal(show(), "SoapStorePriceSize, optionalAdd priceNameRemove from the list");
 });
 
 test("a price typed at a store is compared at once, takes the place of an unconfirmed one there, and comes off again", async () => {
@@ -360,7 +490,7 @@ test("a set shows what it saves while all its items are to buy, and counts once 
     "Set at Shop 1251Good Hair shampoo and conditionerThe same as the lowest prices apart|$12.51Use", "Set at Shop 1301Good Hair shampoo and conditioner$0.50 more than the lowest prices apart|$13.01Use"]);
   run("globalThis.budgetPeekSend = { send: async () => ({}) }; globalThis.crypto = { randomUUID: () => 'x' }; keepFocus = () => () => {}");
   await see("list-sets").children[0].children[2].onclick();
-  assert.equal(see("list-sum").textContent, "$12 in all.");
+  assert.equal(see("list-sum").textContent, "Total $12 ");
   assert.match(sets()[0], /In total$/);
   run("S.lists = []; S.view.sets[0].offers = v; shopping(S.view.budget)", [{ ...o("Rumor", 900), unconfirmed: true }, { ...o("Over", 800), until: "2026-12-19" }, { ...o("Sale", 1100), until: "2026-12-20" }]);
   assert.deepEqual(sets().map((x) => x.slice(0, 13)), ["Set at SaleGo", "Set at RumorG"], "a sale counts on its last day, and an unconfirmed price stands last");
@@ -491,8 +621,15 @@ test("each month's total stands against the plan, and the plan lists only the bi
   const m = (from, to, cents, categories = []) => ({ from, to, everyday_cents: cents, purchases: [1], categories });
   run("month(v)", { left_month_cents: 100000, monthly_pay_cents: 150000, lines: [{ name: "Phone", category: "Phone", cents: 5000, monthly_cents: 5000, every: 1, status: "set", icon: "", note: "" }], pending: [],
     spending: { through: "2026-12-24", periods: [0, 0, m("2026-12-01", "2026-12-31", 40000, [{ name: "Phone", cents: 9000, merchants: [{ name: "Shop", cents: 4000 }] }]), m("2026-11-01", "2026-11-30", 120000)] } });
-  assert.equal(see("month-sub").textContent, "An average month: $1,500 of pay, $500 of bills, $1,000 left for everyday spending.");
   assert.deepEqual(see("plan").children.map((x) => [x.textContent, x.children.length]), [["Phone in December $40 over the plan$90 of $50", 2]]);
+  const adds = () => see("month-sub").children.map((x) => x.textContent);
+  const plain = ["Pay in an average month$1,500", "Bills\u2212$500", "Left for everyday spending$1,000"];
+  assert.deepEqual(adds(), plain, "without three months of purchases only the plan is known");
+  for (const [cents, end] of [[80000, ["\u2212$800", "Under the plan$200"]], [120000, ["\u2212$1,200", "Over the plan$200"]]]) {
+    run("S.usual = { everyday_cents: v, categories: {}, months: 5 }; month({ left_month_cents: 100000, monthly_pay_cents: 150000, lines: [], pending: [], spending: null })", cents);
+    assert.deepEqual(adds(), [...plain, `Spent, average of 5 months${end[0]}`, end[1]]);
+  }
+  run("S.usual = null");
   const bar = (label, to, cents) => { run("S.monthPlan = 1000; period(v[0], v[1])", [{ label, from: "2026-12-01", to, everyday_cents: cents, days: [], categories: [], before: null, purchases: [{}] }, { through: "2026-12-24", periods: [], weeks: [] }]); return see("month-meter").hidden ? null : [see("month-left").textContent, see("month-of").textContent]; };
   run("globalThis.dayChart = () => {}");
   assert.deepEqual(bar("This month", "2026-12-31", 40000), ["$600 left", "of $1,000 a month"]);
@@ -541,6 +678,19 @@ test("looking up a store lists its purchases from both months", () => {
   see("day-pick").focus = see("day-pick").scrollIntoView = () => {};
   run("S.look('Corner Market')");
   assert.deepEqual([see("day-pick").textContent, see("find").value, see("find-box").hidden], ["2 purchases, $35", "Corner Market", false]);
+});
+
+test("an opened purchase says how often its store was used, and only when that is more than once", () => {
+  const { run, see } = page("2026-12-20T09:00:00"), buy = (date, name, cents, more) => ({ date, name, cents, category: "Groceries", ...more });
+  const p = { from: "2026-12-01", to: "2026-12-31", purchases: [buy("2026-12-14", "Corner Market", 1000), buy("2026-12-15", "Corner Market", 300, { of: 500 }), buy("2026-12-15", "Corner Market", 200, { of: 500, cut: true })] };
+  run("S.view = v", { sorts: ["Groceries"], budget: { spending: { through: "2026-12-20", periods: [p, p, p, { ...p, from: "2026-11-01", purchases: [buy("2026-11-09", "Corner Market", 2500), buy("2026-11-10", "Cafe", 400)] }] } } });
+  see("find").value = "";
+  const says = (name) => run("often(v)", buy("2026-12-14", name, 1000))?.textContent ?? null;
+  assert.equal(says("Corner Market"), "3 purchases since Nov 1, $40 See them", "two parts of one purchase count once");
+  assert.equal(says("Cafe"), null);
+  assert.equal(says("Groceries"), null, "a name that is only a category is no store");
+  see("find").value = "corner market";
+  assert.equal(says("Corner Market"), null, "its list is already open");
 });
 
 test("the first week of a month opens with a recap of the one before, until it is put away", () => {

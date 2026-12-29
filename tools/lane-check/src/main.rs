@@ -10,6 +10,7 @@ mod scout;
 mod server;
 mod state;
 mod statics;
+mod tray;
 
 use serde::Deserialize;
 use std::path::PathBuf;
@@ -33,6 +34,8 @@ pub struct Config {
     pub open_with_client: Option<bool>,
     /// Show the page in a window of its own instead of a browser tab. Default true.
     pub own_window: Option<bool>,
+    /// Show an icon in the notification area while lane-check runs. Default true.
+    pub tray: Option<bool>,
 }
 
 impl Config {
@@ -79,8 +82,10 @@ const HELP: &str = "lane-check: a small local companion for League of Legends an
   lane-check                           same as ui, with no console window (double-click)
   lane-check ui [--no-open]            run the window at http://127.0.0.1:8790 and open it;
                                       it opens again when the League client or Deadlock starts.
-                                      --no-open: do not open it at start
-  lane-check status                    say whether the League client is running (and the game
+                                      --no-open: do not open it at start.
+                                      While it runs, an icon sits in the notification area:
+                                      click it for the window, right-click it to quit
+  lane-check status                   say whether the League client is running (and the game
                                       phase) and whether Deadlock is installed and running
   lane-check autostart on|off|status   start lane-check when you sign in to this computer
   lane-check help                      this text
@@ -91,7 +96,8 @@ Settings (optional): config.toml in the .lane-check folder of your home folder
   auto_apply = true         League: put the recommended rune page in the client by itself
   open_with_game = true     open the window when the League client or Deadlock starts
                             (the earlier name, open_with_client, still works)
-  own_window = true         a window of its own (false: a tab in your browser)";
+  own_window = true         a window of its own (false: a tab in your browser)
+  tray = true               the icon in the notification area (false: no icon)";
 
 static OWN_WINDOW: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(true);
 
@@ -152,11 +158,18 @@ pub fn open_in_browser(url: &str) {
         use std::os::windows::process::CommandExt;
         use std::process::Command;
         if OWN_WINDOW.load(std::sync::atomic::Ordering::Relaxed) {
-            // In Home Tools, the window every tool there has.
+            // In Home Tools, the window every tool there has. It comes forward by itself when it is already there.
             let shared = std::env::current_exe().ok().map(|me| me.with_file_name("home-tools-app.exe")).filter(|p| p.is_file());
             if shared.is_some_and(|p| Command::new(p).args(["page", url, "Lane Check"]).spawn().is_ok()) {
                 return;
             }
+        }
+        // One window, ever: when ours is already there it comes forward
+        // and nothing new is opened.
+        if show_own_window() {
+            return;
+        }
+        if OWN_WINDOW.load(std::sync::atomic::Ordering::Relaxed) {
             for exe in app_browsers(&|key| std::env::var(key).ok()) {
                 // A browser is a windowed program: no console comes with it.
                 if exe.is_file() && Command::new(&exe).arg(format!("--app={url}")).arg("--window-size=1040,880").spawn().is_ok() {
@@ -170,6 +183,46 @@ pub fn open_in_browser(url: &str) {
         }
         // Last resort, through the command interpreter, kept out of sight.
         let _ = Command::new("cmd").args(["/C", "start", "", url]).creation_flags(NO_WINDOW).spawn();
+    }
+}
+
+/// The title the page gives its window, and the window class of the
+/// browsers that can show it as a window of its own.
+const WINDOW_TITLE: &str = "Lane Check";
+const WINDOW_CLASS: &str = "Chrome_WidgetWin_1";
+
+/// A text as Windows wants it: 16-bit units with a zero at the end.
+fn wide_text(text: &str) -> Vec<u16> {
+    text.encode_utf16().chain(std::iter::once(0)).collect()
+}
+
+/// Brings the window that already shows the page to the front. False when
+/// there is none. Windows are found by class and title only; nothing of
+/// another program is opened or read.
+#[cfg(windows)]
+fn show_own_window() -> bool {
+    extern "system" {
+        fn FindWindowW(class: *const u16, title: *const u16) -> isize;
+        fn IsIconic(hwnd: isize) -> i32;
+        fn ShowWindow(hwnd: isize, command: i32) -> i32;
+        fn SetForegroundWindow(hwnd: isize) -> i32;
+    }
+    const SW_RESTORE: i32 = 9;
+    let (class, title) = (wide_text(WINDOW_CLASS), wide_text(WINDOW_TITLE));
+    // SAFETY: both texts live through the call and end in a zero; the
+    // other calls take only the window handle that came back.
+    unsafe {
+        let hwnd = FindWindowW(class.as_ptr(), title.as_ptr());
+        if hwnd == 0 {
+            return false;
+        }
+        if IsIconic(hwnd) != 0 {
+            ShowWindow(hwnd, SW_RESTORE);
+        }
+        // May only flash the taskbar button when another program has the
+        // keyboard: that is still the one window, not a second.
+        SetForegroundWindow(hwnd);
+        true
     }
 }
 
@@ -214,7 +267,7 @@ fn run() -> Result<(), String> {
             if args.is_empty() {
                 hide_console();
             } else {
-                println!("lane-check window: {url}  (Ctrl+C or the page's Quit button to stop)");
+                println!("lane-check window: {url}  (Ctrl+C, the page's Quit button or the notification area icon to stop)");
             }
             if open {
                 open_in_browser(&url);
@@ -226,7 +279,8 @@ fn run() -> Result<(), String> {
             Ok(())
         }
         Some("status") => {
-            let lock = lcu::find_lock(config.league_dir.as_deref());
+            // A lockfile left behind by a client that is gone is no client.
+            let lock = lcu::find_lock(config.league_dir.as_deref()).filter(|_| !games::league_lock_left_behind(config.league_dir.as_deref()));
             let client = lock.as_ref().map(lcu::HttpLcu::new);
             let state = state::build_state(client.as_ref().map(|c| c as &dyn lcu::Lcu), &|| Err("not loaded for status".to_string()), &|_| None);
             let text = |v: &serde_json::Value| v.as_str().unwrap_or("").to_string();
@@ -307,6 +361,11 @@ mod tests {
         assert_eq!((c.auto_apply, c.open_with_client), (Some(true), Some(true)));
         assert!(parse_config("port = \"x\"").is_err());
         assert!(parse_config("auto_apply = \"yes\"").is_err());
+        // The notification area icon: on unless the file says no.
+        assert_eq!(parse_config("").unwrap().tray, None);
+        assert_eq!(parse_config("tray = false").unwrap().tray, Some(false));
+        assert_eq!(parse_config("tray = true").unwrap().tray, Some(true));
+        assert!(parse_config("tray = \"no\"").is_err());
     }
 
     #[test]
@@ -325,7 +384,7 @@ mod tests {
 
     #[test]
     fn help_describes_both_games_and_the_documented_setting() {
-        for needed in ["League of Legends and Deadlock", "rune pages", "summoner spells", "scouting", "player lookup", "tier list", "hero pages", "profile", "player search", "open_with_game = true", "League client or Deadlock starts"] {
+        for needed in ["League of Legends and Deadlock", "rune pages", "summoner spells", "scouting", "player lookup", "tier list", "hero pages", "profile", "player search", "open_with_game = true", "League client or Deadlock starts", "tray = true", "notification area"] {
             assert!(HELP.contains(needed), "{needed}");
         }
     }

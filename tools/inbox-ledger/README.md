@@ -12,6 +12,10 @@ Deadlines hiding in your inbox, kept in one local file and told by a Windows toa
 The program never reads mail. Claude reads Gmail (search and read only) following [docs/SCAN.md](docs/SCAN.md)
 and hands the rows to `deadlines ingest`. Running the same scan twice changes nothing; rows you mark done stay done.
 
+Rows close by themselves when a return window, trial or renewal date has passed, when a later email says a bill or failed payment
+was charged within 31 days, or when a payment failed again (the newer row stays). A bill that is only late stays open.
+`deadlines list --all` shows closed rows with the reason, and `deadlines reopen <id>` keeps one open.
+
 ## Use
 
 ```

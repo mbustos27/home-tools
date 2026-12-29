@@ -59,6 +59,7 @@ shop orders list
 shop track add 1Z5R89390357567127 [--order order:example-store.com:1001]
 shop deadlines [--days 14]       # and: shop deadlines done <id>
 shop inbox [list]                # deadlines from email; shop inbox help for all of them
+                                 # the window shows both as one list, each return once
 shop gear [--business] ...       # Buy Check: what a purchase needs to work with your gear
 shop gift ...                    # Gift Check: gifts across store catalogs, within a budget
 shop resale ...                  # Resale Search: one search across resale sites

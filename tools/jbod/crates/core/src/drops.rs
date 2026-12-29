@@ -634,13 +634,47 @@ pub fn attribute(e: &LedgerEvent, dir: &Directory, ctx: &Ctx, read_at: i64) -> A
     }
 }
 
-/// The tie an event has at read time. A letter or a volume is derived again from the raw event against the drives as they are now, so a tie stored when the letter meant another drive does not
-/// stand; a disk number cannot be derived later and the tie stored when the event was read stands for it. Where the stored tie and the derived one name the same drive, the stored `confirmed` stands.
+/// The tie an event has at read time.
+/// - A disk number cannot be derived later: the tie stored when the event was read stands for it.
+/// - An event that names the device's make and model (an Ntfs 140) is derived again from the raw event: the model does not move with letters, so a tie stored when the letter meant another drive
+///   does not stand. Where the stored tie and the derived one name the same drive, the stored `confirmed` stands.
+/// - An event that names only a letter (or a volume number joined to one) has nothing but the letter: today's letters are not evidence about then. A confirmed stored tie (read within minutes, no
+///   renumbering since) stands; an unconfirmed one stands only while the letter still names the same drive, and when it names another the volume is unresolved rather than blamed on either.
 fn tie(e: &LedgerEvent, dir: &Directory, ctx: &Ctx, now: i64) -> Attribution {
     if e.captured > 0 && !is_volume_kind(e.kind()) {
         return Attribution { who: e.who.clone(), unresolved: None };
     }
+    let names_model = e.device_model().is_some() || ctx.join_volume(e).is_some_and(|(_, m)| m.is_some());
+    if e.captured > 0
+        && !names_model
+        && let Some(stored) = e.who.first()
+        && stored.confirmed
+    {
+        return Attribution { who: e.who.clone(), unresolved: None };
+    }
     let mut a = attribute(e, dir, ctx, now);
+    if e.captured > 0 && !names_model {
+        let stored = e.who.first();
+        let derived = a.who.first();
+        if stored.map(|s| s.id.as_str()) != derived.map(|d| d.id.as_str()) && (stored.is_some() || derived.is_some()) {
+            let volume = e
+                .letter()
+                .map(|l| format!("{l}:"))
+                .or_else(|| e.volume().map(|n| format!("\\Device\\HarddiskVolume{n}")))
+                .unwrap_or_else(|| "an unnamed volume".to_string());
+            let then = stored.map(|s| s.name.clone()).unwrap_or_else(|| "no connected drive".to_string());
+            let now_holder = derived.map(|d| d.name.clone()).unwrap_or_else(|| "no connected drive".to_string());
+            return Attribution {
+                who: Vec::new(),
+                unresolved: Some(Unresolved {
+                    volume,
+                    why: format!(
+                        "it named {then} when the event was read (unconfirmed) and names {now_holder} now; the event names nothing else about the device"
+                    ),
+                }),
+            };
+        }
+    }
     if e.captured > 0
         && let (Some(stored), Some(derived)) = (e.who.first(), a.who.first_mut())
         && stored.id == derived.id
@@ -761,7 +795,7 @@ fn sorted(events: &[LedgerEvent]) -> Vec<&LedgerEvent> {
 }
 
 fn weight_of(group: &[&LedgerEvent], k: Kind) -> u32 {
-    group.iter().filter(|e| e.kind() == Some(k)).map(|e| e.weight()).sum()
+    group.iter().filter(|e| e.kind() == Some(k)).fold(0u32, |n, e| n.saturating_add(e.weight()))
 }
 
 /// A start, resume, sleep or shutdown of the PC.
@@ -854,7 +888,8 @@ fn build_incident(real: &[&LedgerEvent], ctx: &Ctx, dir: &Directory, dock: &Dock
     let last = real.iter().max_by_key(|e| e.last_epoch()).copied().unwrap_or(first);
     let mut counts: BTreeMap<String, u32> = BTreeMap::new();
     for e in real {
-        *counts.entry(e.name()).or_default() += e.weight();
+        let c = counts.entry(e.name()).or_default();
+        *c = c.saturating_add(e.weight());
     }
     let removal_events: Vec<&LedgerEvent> = real.iter().copied().filter(|e| e.kind() == Some(Kind::UsbRemoved)).collect();
     let mut removed: Vec<String> = removal_events.iter().filter_map(|e| e.instance()).filter(|i| dock.is_dock(i)).map(str::to_string).collect();
@@ -1024,6 +1059,10 @@ pub struct ChannelNote {
     pub oldest_rid: i64,
     #[serde(rename = "newestRid")]
     pub newest_rid: i64,
+    /// When the log's present life began, as far as the ledger knows: the capture that found it cleared (0: no reset seen). Events kept before it carry record ids of the old life, which say
+    /// nothing about where to read the new one from.
+    #[serde(rename = "lifeFromEpoch", skip_serializing_if = "is_zero_i")]
+    pub life_from_epoch: i64,
 }
 
 impl ChannelNote {
@@ -1095,10 +1134,12 @@ impl Cursor {
     }
 }
 
-/// The cursors of every log: from the events in the ledger and from what the state says was read through.
+/// The cursors of every log: from the events in the ledger and from what the state says was read through. Events kept before a log's present life began (`life_from_epoch`) are left out: a cleared
+/// log hands its record ids out again, so the old life's ids would put the cursor ahead of the new log and every later read would find it "cleared" again.
 pub fn cursors(events: &[LedgerEvent], state: Option<&LedgerState>) -> BTreeMap<String, Cursor> {
+    let life: BTreeMap<&str, i64> = state.map(|s| s.channels.iter().map(|c| (c.name.as_str(), c.life_from_epoch)).collect()).unwrap_or_default();
     let mut m: BTreeMap<String, Cursor> = BTreeMap::new();
-    for e in events {
+    for e in events.iter().filter(|e| e.captured >= life.get(e.chan.as_str()).copied().unwrap_or(0)) {
         let c = m.entry(e.chan.clone()).or_default();
         c.kept_max = c.kept_max.max(e.rid.max(e.end_rid));
     }
@@ -1177,11 +1218,22 @@ pub fn plan_read(chan: &str, cursor: Option<&Cursor>, bounds: Option<Bounds>, qu
 
 // ---------------------------------------------------------------------------------------------------------------------------------------------------------------------- keeping the ledger small
 
+/// A stretch a compacted line stands for: its log, record ids, time, and the event it repeats.
+#[derive(Debug, Clone)]
+struct Run {
+    chan: String,
+    rids: (i64, i64),
+    epochs: (i64, i64),
+    provider: String,
+    id: u32,
+    data: Vec<String>,
+}
+
 /// Every key the ledger already holds, and the stretches that compacted lines stand for: an event inside a stretch is already kept.
 #[derive(Debug, Clone, Default)]
 pub struct LedgerIndex {
     keys: BTreeSet<String>,
-    runs: Vec<(String, i64, i64, String, u32, Vec<String>)>,
+    runs: Vec<Run>,
 }
 
 impl LedgerIndex {
@@ -1190,14 +1242,30 @@ impl LedgerIndex {
         for e in events {
             ix.keys.insert(e.key());
             if e.n > 0 {
-                ix.runs.push((e.chan.clone(), e.rid, e.end_rid.max(e.rid), e.provider.clone(), e.id, e.data.clone()));
+                ix.runs.push(Run {
+                    chan: e.chan.clone(),
+                    rids: (e.rid, e.end_rid.max(e.rid)),
+                    epochs: (e.epoch, e.last_epoch()),
+                    provider: e.provider.clone(),
+                    id: e.id,
+                    data: e.data.clone(),
+                });
             }
         }
         ix
     }
+    /// An event is kept when its key is, or when it falls inside a compacted stretch: same log and event, a record id in the stretch AND a time in it. A log that was cleared hands the same record
+    /// ids out again; the time is what tells a new event with an old record id from one the stretch already counts.
     pub fn contains(&self, e: &LedgerEvent) -> bool {
         self.keys.contains(&e.key())
-            || self.runs.iter().any(|(c, a, b, p, i, d)| *c == e.chan && e.rid >= *a && e.rid <= *b && *p == e.provider && *i == e.id && *d == e.data)
+            || self.runs.iter().any(|r| {
+                r.chan == e.chan
+                    && (r.rids.0..=r.rids.1).contains(&e.rid)
+                    && (r.epochs.0..=r.epochs.1).contains(&e.epoch)
+                    && r.provider == e.provider
+                    && r.id == e.id
+                    && r.data == e.data
+            })
     }
     pub fn add(&mut self, e: &LedgerEvent) {
         self.keys.insert(e.key());
@@ -1232,7 +1300,7 @@ pub fn compact(events: Vec<LedgerEvent>) -> (Vec<LedgerEvent>, CompactStats) {
         if j - i >= COMPACT_MIN_RUN {
             let middle = &events[i + 1..j - 1];
             let mut line = middle[0].clone();
-            line.n = middle.iter().map(LedgerEvent::weight).sum();
+            line.n = middle.iter().fold(0u32, |n, e| n.saturating_add(e.weight()));
             line.end_rid = middle.iter().map(|e| e.rid.max(e.end_rid)).max().unwrap_or(line.rid);
             line.end_epoch = middle.iter().map(LedgerEvent::last_epoch).max().unwrap_or(line.epoch);
             out.push(events[i].clone());
@@ -1381,6 +1449,8 @@ pub struct Inputs<'a> {
     /// How many days of incidents the view lists (the rules always look at `REPEAT_DAYS`), and at most how many.
     pub list_days: f64,
     pub list_max: usize,
+    /// Lines of the ledger file that could not be read: what they recorded is not in `events`, so the history is partial and "no drops" cannot be said for it.
+    pub bad_lines: usize,
 }
 
 fn finding(code: Code, subject: &str, drive: Option<&Affected>, text: String, value: Option<f64>) -> DropFinding {
@@ -1477,7 +1547,7 @@ pub fn analyze(input: &Inputs) -> DropsView {
             (
                 state,
                 format!(
-                    "ledger kept since {} (the start of the Windows log when it began), last updated {} ago",
+                    "ledger kept since {} (the start of the System log when it began; the Kernel-PnP logs, which tell a whole-dock drop from a one-drive one, hold less and may begin later), last updated {} ago",
                     if s.covered_from_at.is_empty() { "an unknown time".to_string() } else { local_t(&s.covered_from_at) },
                     crate::messages::age(age)
                 ),
@@ -1520,6 +1590,16 @@ pub fn analyze(input: &Inputs) -> DropsView {
                         crate::messages::age(round1(age.max(0.0)))
                     ),
                     "gap",
+                ));
+            }
+            // lines of the ledger that could not be read: what they recorded is missing from this view, however clean the rest looks
+            if input.bad_lines > 0 {
+                findings.push(unavailable(
+                    format!(
+                        "Drop history: partial. {} line(s) of drops.jsonl could not be read, so what they recorded is not in this view and \"no drops\" cannot be said for the time they cover. `jbod drops --repair` moves them to drops.bad.jsonl, where they can be looked at.",
+                        input.bad_lines
+                    ),
+                    "partial",
                 ));
             }
             // holes found when the logs were read: a log that was cleared, events that rolled off before they were read, events that could not be read
@@ -1604,7 +1684,7 @@ pub fn analyze(input: &Inputs) -> DropsView {
     for i in in_window.iter().filter(|i| i.scope == Scope::SingleDrive) {
         let a = &i.drives[0];
         let e = per_drive.entry(a.id.clone()).or_insert_with(|| (a.clone(), 0, 0, String::new()));
-        e.1 += i.resets;
+        e.1 = e.1.saturating_add(i.resets);
         e.2 += 1;
         e.0.confirmed &= a.confirmed;
         e.3 = i.start.clone();
@@ -1734,10 +1814,10 @@ fn failed_writes(input: &Inputs, ctx: &Ctx) -> Vec<DropFinding> {
         });
         r.confirmed &= confirmed;
         if paging {
-            r.paging += e.weight();
+            r.paging = r.paging.saturating_add(e.weight());
             continue;
         }
-        r.n += e.weight();
+        r.n = r.n.saturating_add(e.weight());
         r.kinds.insert(e.name());
         if e.last_epoch() >= r.latest {
             (r.latest, r.latest_t) = (e.last_epoch(), e.t.clone());

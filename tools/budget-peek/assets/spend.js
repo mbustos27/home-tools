@@ -64,6 +64,7 @@ function byMonth(s) {
   const near = [find("Last month"), find("This month")].filter((p) => p && p.purchases?.length).map((p) => ({ from: p.from, everyday_cents: p.everyday_cents, categories: top(p), part: s.through < p.to }));
   const all = [...(s.older || []), ...near].reverse(), full = all.filter((m) => !m.part);
   $("months-box").hidden = all.length < 3;
+  S.usual = null;
   if (all.length < 3) return;
   const paid = s.paid || {}, some = all.some((m) => paid[m.from] !== undefined), most = Math.max(1, ...all.map((m) => Math.max(m.everyday_cents, paid[m.from] || 0))), name = (m) => new Date(m.from + "T12:00:00").toLocaleDateString("en-US", { month: "short", year: "numeric" });
   const usual = full.reduce((n, m) => n + m.everyday_cents, 0) / full.length;
@@ -72,12 +73,24 @@ function byMonth(s) {
   $("months-pay").hidden = !some;
   box.style.setProperty("--usual", usual / most);
   const off = (m) => { const n = Math.round(m.everyday_cents / 100) - Math.round(usual / 100); return !n ? "The same as the average month." : `${dollars(Math.abs(n) * 100)} ${n > 0 ? "above" : "below"} the average month${m.part ? " so far" : ""}.`; };
-  const row = (id, title, cents, pay, note, cats, part) => {
-    const d = el("details", { id }, el("summary", { "aria-label": `${title}: ${dollars(cents)}${part ? " so far" : ""}${pay === undefined ? "" : `, ${dollars(pay)} pay`}` },
-      el("span", { text: title }), el("i", { "aria-hidden": "true" }, el("i", { class: part ? "part" : "", vars: { "--h": Math.max(0, cents) / most } }), pay === undefined ? null : el("i", { class: "paid", vars: { "--h": pay / most } })), el("b", { class: "num", text: dollars(cents) })),
+  // What an average month goes to, from the months that are over.
+  const sums = new Map();
+  for (const [c, cents] of full.flatMap((m) => m.categories)) sums.set(c, (sums.get(c) || 0) + cents / full.length);
+  S.usual = { everyday_cents: usual, categories: Object.fromEntries(sums), months: full.length };
+  /** The category that moved a month the most, in the direction the month went. */
+  const why = (m) => {
+    const up = Math.sign(Math.round(m.everyday_cents / 100) - Math.round(usual / 100)), here = new Map(m.categories);
+    const [c, n] = [...sums].map(([c, x]) => [c, up * ((here.get(c) || 0) - x)]).sort((a, b) => b[1] - a[1])[0] || [];
+    return m.part || !up || !(n >= 100) ? "" : ` Largest difference: ${c}, ${dollars(n)} ${up > 0 ? "above" : "below"}.`;
+  };
+  /** How far a category is from its average month. */
+  const apart = (c, x) => { const n = x - (sums.get(c) || 0); return Math.abs(n) < 50 ? "average" : `${dollars(Math.abs(n))} ${n > 0 ? "above" : "below"}`; };
+  const row = (id, title, cents, pay, note, cats, part, total, beside) => {
+    const d = el("details", { id, class: total ? "total" : "" }, el("summary", { "aria-label": `${title}: ${dollars(cents)}${part ? " so far" : ""}${pay === undefined ? "" : `, ${dollars(pay)} pay`}` },
+      el("span", {}, title, total && part ? el("span", { class: "tag", text: " so far" }) : null), total ? null : el("i", { "aria-hidden": "true" }, el("i", { class: part ? "part" : "", vars: { "--h": Math.max(0, cents) / most } }), pay === undefined ? null : el("i", { class: "paid", vars: { "--h": pay / most } })), el("b", { class: "num", text: dollars(cents) })),
     el("p", { class: "muted", text: note }),
     pay === undefined ? null : el("p", { class: "paid" }, el("span", { text: "Pay" }), el("span", { class: "num", text: dollars(pay) })),
-    capped(el("ul"), cats.filter((c) => c[1]).map(([c, x]) => el("li", {}, el("span", { text: c }), x < 0 ? el("span", { class: "tag", text: "money back" }) : null, el("span", { class: "num", text: dollars(Math.abs(x)) }))), 5, "No everyday purchases."));
+    capped(el("ul"), cats.filter((c) => c[1]).map(([c, x]) => el("li", {}, el("span", { text: c }), x < 0 ? el("span", { class: "tag", text: "money back" }) : beside ? el("span", { class: "tag", text: apart(c, x) }) : null, el("span", { class: "num", text: dollars(Math.abs(x)) }))), 5, "No everyday purchases."));
     d.open = was.has(id);
     return el("li", {}, d);
   };
@@ -88,13 +101,20 @@ function byMonth(s) {
       d.setMonth(d.getMonth() - 1);
       rows.push(el("li", { class: "muted none", text: `${name({ from: d.toLocaleDateString("en-CA") })}: no purchases loaded` }));
     }
-    rows.push(row("month-" + m.from, name(m), m.everyday_cents, paid[m.from], off(m), m.categories, m.part));
+    rows.push(row("month-" + m.from, name(m), m.everyday_cents, paid[m.from], off(m) + why(m), m.categories, m.part, false, !m.part));
   });
-  // What an average month goes to, from the months that are over.
-  const sums = new Map();
-  for (const [c, cents] of full.flatMap((m) => m.categories)) sums.set(c, (sums.get(c) || 0) + cents / full.length);
   const over = pay === undefined || pays.length === full.length ? "" : `, pay over ${pays.length}`;
   rows.unshift(row("month-average", "Average", usual, pay, `Over ${full.length} full months${over}.`, [...sums].filter((c) => Math.abs(c[1]) >= 50).sort((a, b) => b[1] - a[1])));
+  // The newest year with three months or more, up to the last day with purchases.
+  const year = [...new Set(all.map((m) => m.from.slice(0, 4)))].find((y) => all.filter((m) => m.from.startsWith(y)).length > 2), its = all.filter((m) => m.from.startsWith(year));
+  if (its.length) {
+    const cats = new Map(), got = its.map((m) => paid[m.from]).filter((x) => x !== undefined), last = its[0], first = its.at(-1);
+    for (const [c, cents] of its.flatMap((m) => m.categories)) cats.set(c, (cats.get(c) || 0) + cents);
+    const end = new Date(last.from + "T12:00:00"), holes = gap(last.from, first.from) + 1 - its.length;
+    end.setMonth(end.getMonth() + 1, 0);
+    const note = `${day(first.from)} to ${day(last.part ? s.through : end.toLocaleDateString("en-CA"))}.${holes ? ` ${holes} ${holes === 1 ? "month is" : "months are"} not loaded.` : ""}${got.length && got.length < its.length ? ` Pay is over ${got.length} months.` : ""}`;
+    rows.unshift(row("year-" + year, year, its.reduce((n, m) => n + m.everyday_cents, 0), got.length ? got.reduce((a, b) => a + b, 0) : undefined, note, [...cats].filter((c) => Math.abs(c[1]) >= 50).sort((a, b) => b[1] - a[1]), last.part, true));
+  }
   box.replaceChildren(...rows);
 }
 
@@ -144,6 +164,22 @@ const longDay = (d) => d.toLocaleDateString("en-US", { weekday: "short", month: 
 const dearer = (a, b) => (b.of ?? b.cents) - (a.of ?? a.cents) || (a.of && b.of && a.name === b.name ? !!a.cut - !!b.cut : 0);
 
 /** A purchase that opens to its category. One is open at a time, and Escape or a second tap closes it. */
+/** Purchases with these words in the store or category, in both months the page has. Two parts of one purchase count once. */
+function found(q, s) {
+  q = q.trim().toLowerCase();
+  const all = [s.periods[3], s.periods[2]].flatMap((m) => m.purchases).filter((x) => `${calm(x.name)}\n${x.name}\n${x.category}`.toLowerCase().includes(q));
+  return { all, n: all.filter((x) => !x.cut || !all.some((y) => y.of === x.of && !y.cut && y.date === x.date && y.name === x.name)).length, cents: all.reduce((n, x) => n + x.cents, 0) };
+}
+
+/** How often this store was used in both months, with a button that lists it. Nothing for a single purchase. */
+function often(x) {
+  const s = !nameless(x) && sorted(S.view.budget).spending, name = calm(x.name), { n, cents } = s ? found(name, s) : { n: 0 };
+  if (n < 2 || $("find").value.trim().toLowerCase() === name.toLowerCase()) return null;
+  const go = el("button", { type: "button", class: "see", text: "See them" });
+  go.addEventListener("click", () => S.look(name));
+  return el("p", { class: "often" }, `${n} purchases since ${day(s.periods[3].from)}, ${exact(cents)} `, go);
+}
+
 function sorter(x, kids) {
   const d = el("details", {}, el("summary", {}, ...kids));
   d.addEventListener("toggle", () => {
@@ -176,7 +212,7 @@ function sorter(x, kids) {
       undo[0].disabled = true;
       try { await takeBack(left); } catch (e) { said.textContent = e.message; undo[0].disabled = false; }
     });
-    const box = el("div", { class: "sorter" }, el("label", {}, "Category", pick), one, all, ...undo, said);
+    const box = el("div", { class: "sorter" }, often(x), el("label", {}, "Category", pick), one, all, ...undo, said);
     if (x.cents > 1) {
       const two = el("button", { type: "button", class: "quiet", text: "Split in two" });
       two.addEventListener("click", () => {
@@ -199,7 +235,8 @@ const sayUnder = (id) => $(id).after($("sorted"));
 function toSort(s) {
   const all = s.periods.slice(2, 4).flatMap((p) => p.purchases), can = sorts();
   const open = can ? all.filter((x) => x.category === "Not sorted yet" && !x.of).sort((a, b) => b.date.localeCompare(a.date) || dearer(a, b)) : [];
-  $("tosort-box").hidden = !open.length;
+  $("tosort-box").hidden = $("tab-count").hidden = !open.length;
+  $("tab-count").replaceChildren(String(open.length), el("span", { class: "visually-hidden", text: " with no category" }));
   if (!open.length) return $("tosort").replaceChildren();
   const used = new Map();
   for (const x of all) if (!x.covered && can.includes(x.category) && x.category !== "Not sorted yet") used.set(x.category, (used.get(x.category) || 0) + 1);
@@ -257,6 +294,16 @@ function halves(x, now, close) {
 }
 
 /** One bar per day. A tap, a drag or the arrow keys pick a day, and its purchases show under the bars. */
+/** On a wide screen a month's calendar is far taller than three purchases or five categories, so more of both fit beside it. */
+const roomy = (p) => p.days.length > 7 && innerWidth >= 67.5 * parseFloat(getComputedStyle(document.documentElement).fontSize);
+
+/** A bill or the paycheck on a day still to come. */
+function due1(u) {
+  const b = S.view.budget, how = u.pay ? (b.season ? "the usual amount" : "the average amount") : "bill";
+  return el("li", { class: "buy" }, el("span", { class: "chip", "aria-hidden": "true" }, u.pay ? icon("cash") : billIcon((b.lines || []).find((l) => l.name === u.line) || { name: u.line }) || icon(u.line)),
+    el("span", {}, u.line, " ", el("span", { class: "tag", text: how })), el("span", { class: u.pay ? "num pay" : "num", text: `${u.pay ? "+" : ""}${exact(u.cents)}` }));
+}
+
 function dayChart(p, s) {
   const box = $("days"), week = p.days.length === 7;
   // The running week has a line at an even share of what it started with.
@@ -278,34 +325,55 @@ function dayChart(p, s) {
     return { cents, d, later: d.toLocaleDateString("en-CA") > s.through };
   });
   const last = days.filter((x) => !x.later).length - 1;
+  // Days still to come show the bills and the pay that fall on them, and the line under them says what they are.
+  const coming = S.view && S.view.budget && S.view.budget.upcoming ? ahead(S.view.budget) : [], on = (x) => { const iso = x.d.toLocaleDateString("en-CA"); return x.later ? coming.filter((u) => u.date === iso) : []; };
+  const due = days.flatMap(on), some = due.slice(0, 3).map((u) => `${u.line} ${day(u.date)}, ${u.pay ? "+" : ""}${dollars(u.cents)}`);
+  // A month in one line. With a day or two behind it, there is nothing to sum up yet.
+  const gone = days.slice(0, last + 1), free = gone.filter((x) => !x.cents).length, big = gone.reduce((a, x) => (x.cents > a.cents ? x : a), { cents: 0 });
+  $("day-facts").hidden = week || last < 2 || !big.cents;
+  $("day-facts").textContent = $("day-facts").hidden ? "" : `${free ? `${free} of ${gone.length} days had no everyday spending.` : `All ${gone.length} days had everyday spending.`} The most was ${dollars(big.cents)} on ${longDay(big.d)}.`;
+  $("day-ahead").hidden = !due.length || last < 0;
+  $("day-ahead").textContent = due.length ? `Still to come: ${some.join("; ")}${due.length > 3 ? `; and ${due.length - 3} more` : ""}.` : "";
   $("day-pick").hidden = box.hidden = last < 0;
   $("day-list").hidden = $("day-hint").hidden = $("find-open").hidden = last < 0;
   // New numbers come every so often. A picked day, a search or an open list is still there after them.
   const place = p.from + p.to, was = S.at && S.at.place === place ? S.at : {};
   if (last < 0) return;
   const fresh = (x) => !!S.since && !!x.seen && x.seen > S.since;
-  const rows = (a, none, when) => capped($("day-list"), a.map((x) => {
-    const tag = [when ? longDay(new Date(x.date + "T12:00:00")) : "", x.covered || calm(x.name) !== x.category ? (x.covered ? `${x.category}, bill` : x.category) : "", x.of ? `part of ${exact(x.of)}` : ""].filter(Boolean).join(", ");
+  /** A day's name over its purchases, with their total when all of them are here. New ones stand apart, each with its date. */
+  const head = (a, i, all) => {
+    const x = a[i], on = (y) => (y && !fresh(y) ? y.date : "");
+    if (fresh(x) || on(a[i - 1]) === x.date) return null;
+    const here = a.filter((y) => on(y) === x.date && !y.covered), whole = all && here.length > 1 && here.length === p.purchases.filter((y) => y.date === x.date && !y.covered).length;
+    return el("p", { class: "day-head" }, longDay(new Date(x.date + "T12:00:00")), whole ? el("span", { class: "num", text: exact(here.reduce((n, y) => n + y.cents, 0)) }) : null);
+  };
+  // The open list and the search can also stand with the largest first. Then each purchase says its date.
+  let largest = !!was.largest;
+  const order = (a, usual) => (largest ? a.sort((a, b) => b.cents - a.cents || b.date.localeCompare(a.date)) : a.sort(usual));
+  const rows = (a, none, when, whole) => capped($("day-list"), a.map((x, i) => {
+    const tag = [when && (largest || fresh(x)) ? longDay(new Date(x.date + "T12:00:00")) : "", x.covered || calm(x.name) !== x.category ? (x.covered ? `${x.category}, bill` : x.category) : "", x.of ? `part of ${exact(x.of)}` : ""].filter(Boolean).join(", ");
     const kids = [el("span", { class: "chip", "aria-hidden": "true" }, icon(x.category)), el("span", {}, calm(x.name), " ", ...(fresh(x) ? [el("span", { class: "new", text: "New" }), " "] : []), tag ? el("span", { class: "tag", text: tag }) : null), el("span", { class: "num", text: exact(x.cents) })];
-    return sorts() ? el("li", { class: "sortable" }, sorter(x, kids)) : el("li", { class: "buy" }, ...kids);
-  }), when ? 3 : 4, none);
+    const top = when && !largest ? head(a, i, whole) : null;
+    return sorts() ? el("li", { class: "sortable" }, top, sorter(x, kids)) : el("li", { class: "buy" }, top, ...kids);
+  }), !when ? 4 : roomy(p) ? 6 : 3, none);
   /** Purchases by store or category, in both months the page has. Emptying the box or Escape goes back. */
   const find = $("find");
   const search = () => {
     const q = find.value.trim().toLowerCase();
     if (!q) return latest(true);
-    S.at = { place, q: find.value };
-    const months = [s.periods[3], s.periods[2]], hits = months.flatMap((m) => m.purchases).filter((x) => `${calm(x.name)}\n${x.category}`.toLowerCase().includes(q));
-    // Two parts of one purchase are one purchase.
-    const n = hits.filter((x) => !x.cut || !hits.some((y) => y.of === x.of && !y.cut && y.date === x.date && y.name === x.name)).length;
+    S.at = { place, q: find.value, largest };
+    const { all: hits, n, cents } = found(q, s);
     at = -1;
     line();
     for (const e of box.children) e.classList.remove("on");
-    $("day-pick").textContent = `${n} purchase${n === 1 ? "" : "s"}, ${exact(hits.reduce((n, x) => n + x.cents, 0))}`;
-    $("day-hint").textContent = `From ${day(months[0].from)} to ${day(s.through)}. Bills are included.`;
-    rows(hits.sort((a, b) => b.date.localeCompare(a.date) || dearer(a, b)), "None with that name.", true);
+    $("day-pick").textContent = `${n} purchase${n === 1 ? "" : "s"}, ${exact(cents)}`;
+    $("day-hint").textContent = `From ${day(s.periods[3].from)} to ${day(s.through)}. Bills are included.`;
+    rows(order(hits, (a, b) => b.date.localeCompare(a.date) || dearer(a, b)), "None with that name.", true);
+    say();
   };
   find.oninput = search;
+  const say = () => { $("big").textContent = largest ? "Newest first" : "Largest first"; };
+  $("big").onclick = () => { largest = !largest; if (find.value.trim()) search(); else latest(true); };
   S.look = (name) => {
     find.value = name;
     $("find-box").hidden = false;
@@ -319,18 +387,20 @@ function dayChart(p, s) {
   const latest = (open) => {
     at = -1;
     line();
-    S.at = { place, all: open };
+    largest = largest && !!open;
+    S.at = { place, all: open, largest };
+    say();
     find.value = "";
     for (const e of box.children) e.classList.remove("on");
     const n = p.purchases.filter(fresh).length;
-    $("day-pick").textContent = n ? `Latest purchases, ${n} new since ${day(S.since)}` : "Latest purchases";
-    $("day-hint").textContent = "Tap a day above to see only that day.";
-    rows([...p.purchases].sort((a, b) => fresh(b) - fresh(a) || b.date.localeCompare(a.date) || dearer(a, b)), "No purchases.", true);
+    $("day-pick").textContent = largest ? "Largest purchases" : n ? `Latest purchases, ${n} new since ${day(S.since)}` : "Latest purchases";
+    $("day-hint").textContent = "Tap a day to see only that day.";
+    rows(order([...p.purchases], (a, b) => fresh(b) - fresh(a) || b.date.localeCompare(a.date) || dearer(a, b)), "No purchases.", true, true);
     // The search box comes with the whole list, so the short page stays short.
     const more = [...$("day-list").children].map((x) => x.querySelector("button.quiet")).find(Boolean);
     $("find-box").hidden = !open;
     $("find-open").hidden = !!open;
-    if (more) more.addEventListener("click", () => { S.at.all = more.getAttribute("aria-expanded") === "true"; $("find-box").hidden = !S.at.all; $("find-open").hidden = S.at.all; });
+    if (more) more.addEventListener("click", () => { S.at.all = more.getAttribute("aria-expanded") === "true"; $("find-box").hidden = !S.at.all; $("find-open").hidden = S.at.all; if (largest && !S.at.all) { latest(); $("find-open").focus({ preventScroll: true }); } });
     if (more && open) more.click();
     box.setAttribute("aria-valuenow", "0");
     box.setAttribute("aria-valuetext", "No day picked");
@@ -347,29 +417,35 @@ function dayChart(p, s) {
     bar.style.setProperty("--h", Math.max(0, x.cents) / top);
     bar.style.setProperty("--shade", `${Math.round(45 * Math.sqrt(Math.max(0, x.cents) / top))}%`);
     bar.style.setProperty("--col", i ? "auto" : skip + 1);
-    b.textContent = x.later ? "" : week ? dollars(x.cents) : !x.cents ? "" : tiny(x.cents);
+    const next = on(x), pay = next.filter((u) => u.pay);
+    b.className = pay.length ? "pay" : next.length ? "bill" : "";
+    b.textContent = next.length ? (pay.length && week ? "+" : "") + tiny((pay.length ? pay : next).reduce((n, u) => n + u.cents, 0)) : x.later ? "" : week ? dollars(x.cents) : !x.cents ? "" : tiny(x.cents);
     at.textContent = week ? x.d.toLocaleDateString("en-US", { weekday: "short" }) : String(x.d.getDate());
   });
   let at = -1;
   const pick = (i) => {
-    i = Math.max(0, Math.min(last, i));
-    if (i === at) return;
+    // A day still to come opens only when something falls on it. The keys go past the others.
+    for (const by = i < at ? -1 : 1; days[i] && days[i].later && !on(days[i]).length;) i += by;
+    i = Math.max(0, i);
+    if (i === at || !days[i]) return;
     at = i;
-    line(days[i].cents);
+    largest = false;
+    line(days[i].later ? undefined : days[i].cents);
     $("find-box").hidden = true;
     $("find-open").hidden = false;
     [...box.children].forEach((e, n) => e.classList.toggle("on", n === i));
     const iso = days[i].d.toLocaleDateString("en-CA"), bills = p.purchases.filter((x) => x.covered && x.date === iso).reduce((n, x) => n + x.cents, 0);
-    const text = `${longDay(days[i].d)}: ${exact(days[i].cents)}${bills ? ` everyday, ${exact(bills)} bills` : ""}`;
+    const text = days[i].later ? `${longDay(days[i].d)}, still to come` : `${longDay(days[i].d)}: ${exact(days[i].cents)}${bills ? ` everyday, ${exact(bills)} bills` : ""}`;
     S.at = { place, iso };
     $("day-pick").textContent = text;
     $("day-hint").textContent = "Tap the same day again to see the latest.";
-    rows(p.purchases.filter((x) => x.date === iso).sort(dearer), "No purchases.");
+    if (days[i].later) capped($("day-list"), on(days[i]).map(due1), 4);
+    else rows(p.purchases.filter((x) => x.date === iso).sort(dearer), "No purchases.");
     box.setAttribute("aria-valuenow", String(i + 1));
     box.setAttribute("aria-valuetext", text);
   };
   box.setAttribute("aria-valuemin", "0");
-  box.setAttribute("aria-valuemax", String(last + 1));
+  box.setAttribute("aria-valuemax", String(1 + days.findLastIndex((x) => !x.later || on(x).length)));
   $("find-open").onclick = () => { latest(true); $("find-box").hidden = false; $("find-open").hidden = true; find.focus(); };
   latest(was.all);
   if (was.q) { find.value = was.q; $("find-box").hidden = false; $("find-open").hidden = true; search(); }
@@ -380,9 +456,10 @@ function dayChart(p, s) {
     if (!week) {
       i = Math.floor(y * lines) * 7 + Math.floor(x * 7) - skip;
       // The empty corners of a calendar, and days that have not come, pick nothing.
-      if (i < 0 || i > last || x < 0 || x >= 1) return;
+      if (i < 0 || i >= days.length || x < 0 || x >= 1) return;
     }
-    i = Math.max(0, Math.min(last, i));
+    i = Math.max(0, Math.min(days.length - 1, i));
+    if (days[i].later && !on(days[i]).length) return;
     if (tap && i === at) latest(); else pick(i);
   };
   box.onpointerdown = (e) => near(e, true);
@@ -407,6 +484,7 @@ function merchantRow(m, taps) {
 
 /** "the same days last week", or the dates once a web copy is older than the week it shows. */
 function beforeName(p) {
+  if (!p.before) return "an average month";
   const live = today() <= p.to || p.label.startsWith("Last"), whole = p.label.startsWith("Last");
   if (!live || whole) return span(p.before);
   return `the same days last ${p.label.endsWith("week") ? "week" : "month"}`;
@@ -462,8 +540,9 @@ function period(p, s) {
     $("month-mark").style.setProperty("--at", nth / of);
     $("month-day").textContent = on ? `The line marks ${day(s.through)}, day ${nth} of ${of}.` : "";
   }
-  const b = p.before, d = b ? p.everyday_cents - b.everyday_cents : 0;
-  $("spend-diff").textContent = !b ? "" : d === 0 ? `The same as ${beforeName(p)}` : `${exact(Math.abs(d))} ${d > 0 ? "more" : "less"} than ${beforeName(p)}`;
+  // With no purchases from the month before, a month that is over stands against the average one.
+  const b = p.before || (p.label === "Last month" && s.through >= p.to && p.purchases.length ? S.usual : null), d = b ? p.everyday_cents - b.everyday_cents : 0;
+  $("spend-diff").textContent = !b ? "" : Math.abs(d) < 0.5 ? `The same as ${beforeName(p)}` : `${exact(Math.abs(d))} ${d > 0 ? "more" : "less"} than ${beforeName(p)}`;
   const late = s.through >= p.from ? "" : ` No purchases loaded after ${day(s.through)}.`;
   $("spend-sub").textContent = `Everyday spending.${p.covered_cents ? ` Bills were another ${exact(p.covered_cents)}.` : ""}${late}`;
   // A new week starts empty, so the one before it is a tap away.
@@ -474,7 +553,7 @@ function period(p, s) {
     $("spend-last").onclick = () => { S.step(-1); $("spend-when").focus({ preventScroll: true }); };
   }
   dayChart(p, s);
-  $("cats-than").textContent = b ? `Compared with ${beforeName(p)}.` : "";
+  $("cats-than").textContent = b ? `Compared with ${beforeName(p)}${p.before ? "" : `, over ${b.months} full months`}.` : "";
   const top = Math.max(1, ...p.categories.map((c) => c.cents));
   const change = (c) => {
     if (c.covered) return "bill";
@@ -493,7 +572,7 @@ function period(p, s) {
     d.open = S.open.has(c.name);
     d.addEventListener("toggle", () => { if (d.open) S.open.add(c.name); else S.open.delete(c.name); });
     return el("li", {}, d);
-  }), 5, "No purchases.");
+  }), roomy(p) ? 8 : 5, "No purchases.");
   // Each category's bar starts at the length it had before.
   const bars = [...$("cats").querySelectorAll("summary")].map((x) => [x.querySelector(".cat-name").textContent, x.querySelector(".track i")]);
   const to = {};

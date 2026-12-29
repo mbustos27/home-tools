@@ -5,6 +5,7 @@
 
 use crate::lcu::Lcu;
 use crate::state::get_json;
+use crate::statics::Statics;
 use serde_json::{json, Value};
 
 pub const SCOUT_PHASES: [&str; 3] = ["GameStart", "InProgress", "Reconnect"];
@@ -98,8 +99,134 @@ fn record(wins: i64, losses: i64) -> Value {
     json!({"wins": wins, "losses": losses})
 }
 
-fn own_puuid(lcu: &dyn Lcu) -> Option<String> {
+/// The local player's PUUID: one request. None when nobody is signed in.
+pub fn own_puuid(lcu: &dyn Lcu) -> Option<String> {
     get_json(lcu, CURRENT_SUMMONER).and_then(|s| s["puuid"].as_str().map(str::to_string))
+}
+
+/// What one champion adds up to within the listed games.
+#[derive(Default)]
+struct ChampionTally {
+    champion: i64,
+    games: i64,
+    wins: i64,
+    kills: i64,
+    deaths: i64,
+    assists: i64,
+}
+
+/// How many champions the lookup lists.
+const TOP_CHAMPIONS: usize = 8;
+
+/// The champions of the counted games, most played first; equal counts keep
+/// the more recently played one first. KDA is (kills + assists) / deaths
+/// over all of a champion's games, a deathless record counting as one death.
+fn top_champions(tallies: &mut [ChampionTally], champion_name: &dyn Fn(i64) -> String) -> Value {
+    tallies.sort_by_key(|t| std::cmp::Reverse(t.games));
+    let line = |t: &ChampionTally| {
+        let kda = (t.kills + t.assists) as f64 / t.deaths.max(1) as f64;
+        json!({"champion_id": t.champion, "champion": champion_name(t.champion), "games": t.games, "wins": t.wins, "losses": t.games - t.wins, "kda": (kda * 10.0).round() / 10.0})
+    };
+    json!(tallies.iter().take(TOP_CHAMPIONS).map(line).collect::<Vec<_>>())
+}
+
+const NO_MATCH: &str = "That match is not available.";
+const NO_CLIENT: &str = "The League client did not answer.";
+
+/// One finished game with both teams, as the client keeps it: one request to
+/// `/lol-match-history/v1/games/{gameId}`. Team 0 is the blue side (team id
+/// 100), team 1 the red side (200); players are listed richest first. Only
+/// the viewer's row carries `you`. What the client does not say is left out.
+pub fn match_detail(lcu: &dyn Lcu, statics: &Statics, game_id: u64, viewer_puuid: Option<&str>) -> Result<Value, String> {
+    let (status, body) = lcu.get(&format!("/lol-match-history/v1/games/{game_id}")).map_err(|_| NO_CLIENT.to_string())?;
+    if status != 200 {
+        return Err(NO_MATCH.to_string());
+    }
+    let game: Value = serde_json::from_str(&body).map_err(|_| NO_MATCH.to_string())?;
+    let participants = game["participants"].as_array().ok_or(NO_MATCH)?;
+    let no_identities = Vec::new();
+    let identities = game["participantIdentities"].as_array().unwrap_or(&no_identities);
+    let viewer = viewer_puuid.filter(|v| !v.is_empty());
+    let text = |v: &Value| v.as_str().map(str::trim).filter(|s| !s.is_empty()).map(str::to_string);
+
+    let mut teams = Vec::new();
+    let mut seen = 0;
+    for (team, team_id) in [100, 200].into_iter().enumerate() {
+        let mut won = None;
+        // Gold beside each row, to sort by; a player without it counts as 0.
+        let mut rows: Vec<(i64, Value)> = Vec::new();
+        for p in participants.iter().filter(|p| p["teamId"].as_i64() == Some(team_id)) {
+            let stats = &p["stats"];
+            let mut row = json!({});
+            let player = p["participantId"].as_i64().and_then(|id| identities.iter().find(|i| i["participantId"].as_i64() == Some(id))).map(|i| &i["player"]);
+            if let Some(player) = player {
+                // Older records carry only the one-part summoner name.
+                let name = match (text(&player["gameName"]), text(&player["tagLine"])) {
+                    (Some(name), Some(tag)) => Some(format!("{name}#{tag}")),
+                    (Some(name), None) => Some(name),
+                    (None, _) => text(&player["summonerName"]),
+                };
+                if let Some(name) = name {
+                    row["name"] = json!(name);
+                }
+                if viewer.is_some() && player["puuid"].as_str() == viewer {
+                    row["you"] = json!(true);
+                }
+            }
+            if let Some(id) = p["championId"].as_i64().filter(|id| *id > 0) {
+                row["champion_id"] = json!(id);
+                if let Some(name) = statics.champion_known(id) {
+                    row["champion"] = json!(name);
+                }
+            }
+            for (key, field) in [("kills", "kills"), ("deaths", "deaths"), ("assists", "assists"), ("gold", "goldEarned")] {
+                if let Some(n) = stats[field].as_i64() {
+                    row[key] = json!(n);
+                }
+            }
+            let (lane, jungle) = (stats["totalMinionsKilled"].as_i64(), stats["neutralMinionsKilled"].as_i64());
+            if lane.is_some() || jungle.is_some() {
+                row["cs"] = json!(lane.unwrap_or(0) + jungle.unwrap_or(0));
+            }
+            won = won.or(stats["win"].as_bool());
+            rows.push((stats["goldEarned"].as_i64().unwrap_or(0), row));
+        }
+        // The team's own line says "Win" or "Fail" when no player row does.
+        let won = won.or_else(|| {
+            let line = game["teams"].as_array()?.iter().find(|t| t["teamId"].as_i64() == Some(team_id))?;
+            match line["win"].as_str()? {
+                "Win" => Some(true),
+                "Fail" => Some(false),
+                _ => None,
+            }
+        });
+        seen += rows.len();
+        rows.sort_by_key(|(gold, _)| std::cmp::Reverse(*gold));
+        let mut entry = json!({"team": team});
+        if let Some(won) = won {
+            entry["won"] = json!(won);
+        }
+        entry["players"] = json!(rows.into_iter().map(|(_, row)| row).collect::<Vec<_>>());
+        teams.push(entry);
+    }
+    if seen == 0 {
+        return Err(NO_MATCH.to_string());
+    }
+
+    let mut out = json!({"match_id": game_id});
+    if let Some(seconds) = game["gameDuration"].as_i64().filter(|s| *s >= 0) {
+        out["minutes"] = json!(seconds / 60);
+    }
+    // The client counts in milliseconds; the page gets seconds.
+    if let Some(created) = game["gameCreation"].as_i64().filter(|ms| *ms > 0) {
+        out["when"] = json!(created / 1000);
+    }
+    let (queue, mode) = (game["queueId"].as_i64(), game["gameMode"].as_str());
+    if queue.is_some() || mode.is_some() {
+        out["mode"] = json!(queue_name(queue.unwrap_or(0), mode.unwrap_or("")));
+    }
+    out["teams"] = json!(teams);
+    Ok(out)
 }
 
 /// A player's last games as the client lists them, newest first whatever
@@ -183,6 +310,7 @@ pub fn profile(lcu: &dyn Lcu, puuid: &str, champion: Option<i64>, champion_name:
     if let Some(games) = recent_games(lcu, puuid) {
         let (mut w, mut l, mut cw, mut cl) = (0, 0, 0, 0);
         let mut matches = Vec::new();
+        let mut tallies: Vec<ChampionTally> = Vec::new();
         for game in &games {
             // Custom and practice games have no real result: leave them out.
             let Some((champ, win)) = outcome(game) else { continue };
@@ -191,7 +319,17 @@ pub fn profile(lcu: &dyn Lcu, puuid: &str, champion: Option<i64>, champion_name:
             if Some(champ) == champion {
                 if win { cw += 1 } else { cl += 1 }
             }
-            matches.push(json!({
+            let at = tallies.iter().position(|t| t.champion == champ).unwrap_or_else(|| {
+                tallies.push(ChampionTally { champion: champ, ..Default::default() });
+                tallies.len() - 1
+            });
+            let tally = &mut tallies[at];
+            tally.games += 1;
+            tally.wins += i64::from(win);
+            tally.kills += stats["kills"].as_i64().unwrap_or(0);
+            tally.deaths += stats["deaths"].as_i64().unwrap_or(0);
+            tally.assists += stats["assists"].as_i64().unwrap_or(0);
+            let mut line = json!({
                 "champion": champion_name(champ),
                 "champion_id": champ,
                 "win": win,
@@ -199,8 +337,14 @@ pub fn profile(lcu: &dyn Lcu, puuid: &str, champion: Option<i64>, champion_name:
                 "queue": queue_name(game["queueId"].as_i64().unwrap_or(0), game["gameMode"].as_str().unwrap_or("")),
                 "when": game["gameCreation"].as_i64().unwrap_or(0),
                 "minutes": game["gameDuration"].as_i64().unwrap_or(0) / 60,
-            }));
+            });
+            // The id that `match_detail` takes.
+            if let Some(id) = game["gameId"].as_u64().filter(|id| *id > 0) {
+                line["match_id"] = json!(id);
+            }
+            matches.push(line);
         }
+        out["champions"] = top_champions(&mut tallies, champion_name);
         out["recent"] = record(w, l);
         if champion.is_some() {
             out["on_champion"] = record(cw, cl);
@@ -258,6 +402,7 @@ pub fn step(lcu: &dyn Lcu, cache: &mut Option<Scout>, budget: usize, champion_na
         let mut detail = profile(lcu, &player.puuid, Some(player.champion), champion_name);
         if let Some(map) = detail.as_object_mut() {
             map.remove("matches");
+            map.remove("champions");
         }
         player.tries += 1;
         // Without a name the lookup failed or timed out: try again in a later
@@ -652,6 +797,240 @@ mod tests {
             assert_eq!(mine(&fake), None, "{summoner:?}");
             assert_eq!(fake.calls.borrow().len(), 1, "{summoner:?}");
         }
+    }
+
+    fn statics() -> Statics {
+        crate::statics::tests::sample()
+    }
+
+    /// A fake client that knows one game, 9001.
+    fn with_game(game: Value) -> Fake {
+        let mut fake = Fake::default();
+        fake.gets.insert("/lol-match-history/v1/games/9001".to_string(), game.to_string());
+        fake
+    }
+
+    fn player(id: i64, team: i64, champion: i64, gold: i64, win: bool) -> Value {
+        json!({"participantId": id, "teamId": team, "championId": champion, "stats": {"win": win, "kills": id, "deaths": 2, "assists": 7, "goldEarned": gold, "totalMinionsKilled": 180, "neutralMinionsKilled": 21}})
+    }
+
+    fn identity(id: i64, name: &str, puuid: &str) -> Value {
+        json!({"participantId": id, "player": {"gameName": name, "tagLine": "NA1", "puuid": puuid, "summonerName": ""}})
+    }
+
+    fn full_game() -> Value {
+        json!({
+            "gameId": 9001, "gameCreation": 1_700_000_000_123i64, "gameDuration": 1890, "queueId": 420, "gameMode": "CLASSIC", "gameType": "MATCHED_GAME",
+            "teams": [{"teamId": 100, "win": "Fail"}, {"teamId": 200, "win": "Win"}],
+            "participants": [player(1, 100, 266, 9000, false), player(2, 100, 1, 12345, false), player(3, 200, 1, 8000, true), player(4, 200, 266, 15000, true)],
+            "participantIdentities": [identity(1, "Blue One", "p-1"), identity(2, "Blue Two", "p-2"), identity(3, "Red One", "p-3"), identity(4, "Red Two", "p-4")],
+        })
+    }
+
+    #[test]
+    fn match_detail_lists_both_teams_richest_first_and_marks_the_viewer() {
+        let fake = with_game(full_game());
+        let detail = match_detail(&fake, &statics(), 9001, Some("p-1")).unwrap();
+        assert_eq!(
+            detail,
+            json!({
+                "match_id": 9001, "minutes": 31, "when": 1_700_000_000, "mode": "Ranked Solo",
+                "teams": [
+                    {"team": 0, "won": false, "players": [
+                        {"name": "Blue Two#NA1", "champion_id": 1, "kills": 2, "deaths": 2, "assists": 7, "gold": 12345, "cs": 201},
+                        {"name": "Blue One#NA1", "champion_id": 266, "champion": "Aatrox", "kills": 1, "deaths": 2, "assists": 7, "gold": 9000, "cs": 201, "you": true},
+                    ]},
+                    {"team": 1, "won": true, "players": [
+                        {"name": "Red Two#NA1", "champion_id": 266, "champion": "Aatrox", "kills": 4, "deaths": 2, "assists": 7, "gold": 15000, "cs": 201},
+                        {"name": "Red One#NA1", "champion_id": 1, "kills": 3, "deaths": 2, "assists": 7, "gold": 8000, "cs": 201},
+                    ]},
+                ],
+            })
+        );
+        // One read, of the match itself.
+        assert_eq!(*fake.calls.borrow(), vec!["/lol-match-history/v1/games/9001".to_string()]);
+        // Nobody is marked without a viewer, with an empty one, or with one who was not in the game.
+        for viewer in [None, Some(""), Some("p-9")] {
+            let detail = match_detail(&fake, &statics(), 9001, viewer).unwrap();
+            assert!(!detail.to_string().contains("\"you\""), "{viewer:?}");
+        }
+    }
+
+    #[test]
+    fn match_detail_without_identities_has_no_names_and_marks_nobody() {
+        for identities in [None, Some(json!([])), Some(json!("soon")), Some(json!([{"participantId": 1}, {"participantId": 2, "player": {"gameName": "", "tagLine": "NA1"}}, {"player": {"gameName": "Stray", "puuid": "p-1"}}]))] {
+            let mut game = full_game();
+            match &identities {
+                Some(list) => game["participantIdentities"] = list.clone(),
+                None => {
+                    game.as_object_mut().unwrap().remove("participantIdentities");
+                }
+            }
+            let detail = match_detail(&with_game(game), &statics(), 9001, Some("p-1")).unwrap();
+            let text = detail.to_string();
+            assert!(!text.contains("\"name\"") && !text.contains("\"you\""), "{identities:?}");
+            assert_eq!(detail["teams"][0]["players"].as_array().unwrap().len(), 2);
+            assert_eq!(detail["teams"][1]["players"][0]["gold"], 15000);
+        }
+    }
+
+    #[test]
+    fn match_detail_names_fall_back_to_what_the_record_has() {
+        let mut game = full_game();
+        game["participantIdentities"] = json!([
+            {"participantId": 1, "player": {"gameName": "NoTag", "tagLine": ""}},
+            {"participantId": 2, "player": {"gameName": "", "tagLine": "", "summonerName": "Old Name"}},
+            {"participantId": 3, "player": {"gameName": " ", "summonerName": " "}},
+        ]);
+        let detail = match_detail(&with_game(game), &statics(), 9001, None).unwrap();
+        assert_eq!(detail["teams"][0]["players"][0]["name"], "Old Name");
+        assert_eq!(detail["teams"][0]["players"][1]["name"], "NoTag");
+        assert!(detail["teams"][1]["players"][0].get("name").is_none());
+        assert!(detail["teams"][1]["players"][1].get("name").is_none());
+    }
+
+    #[test]
+    fn match_detail_of_a_remake_shows_the_short_game_as_it_is() {
+        // Three minutes, nobody did anything, one team still "won".
+        let quiet = |id: i64, team: i64, win: bool| json!({"participantId": id, "teamId": team, "championId": 266, "stats": {"win": win, "kills": 0, "deaths": 0, "assists": 0, "goldEarned": 500, "totalMinionsKilled": 0, "neutralMinionsKilled": 0, "gameEndedInEarlySurrender": true}});
+        let game = json!({"gameCreation": 1_700_000_000_000i64, "gameDuration": 185, "queueId": 420, "gameMode": "CLASSIC", "participants": [quiet(1, 100, false), quiet(2, 200, true)]});
+        let detail = match_detail(&with_game(game), &statics(), 9001, None).unwrap();
+        assert_eq!((&detail["minutes"], &detail["teams"][0]["won"], &detail["teams"][1]["won"]), (&json!(3), &json!(false), &json!(true)));
+        assert_eq!(detail["teams"][0]["players"][0], json!({"champion_id": 266, "champion": "Aatrox", "kills": 0, "deaths": 0, "assists": 0, "gold": 500, "cs": 0}));
+        // Under a minute is 0 minutes, not left out.
+        let game = json!({"gameDuration": 42, "participants": [quiet(1, 100, false)]});
+        assert_eq!(match_detail(&with_game(game), &statics(), 9001, None).unwrap()["minutes"], 0);
+    }
+
+    #[test]
+    fn match_detail_leaves_out_what_the_client_does_not_say() {
+        let game = json!({"participants": [
+            {"teamId": 100},
+            {"teamId": 100, "championId": 0, "stats": {"kills": 3, "neutralMinionsKilled": 40}},
+            {"teamId": 200, "championId": 99999, "stats": {"goldEarned": "lots", "win": "yes"}},
+            {"teamId": 300, "championId": 266},
+            {"championId": 266},
+        ]});
+        let detail = match_detail(&with_game(game), &statics(), 9001, Some("p-1")).unwrap();
+        // No time, length, mode or result is made up; both teams are always there.
+        assert_eq!(
+            detail,
+            json!({"match_id": 9001, "teams": [
+                {"team": 0, "players": [{}, {"kills": 3, "cs": 40}]},
+                {"team": 1, "players": [{"champion_id": 99999}]},
+            ]})
+        );
+        // The mode comes from whichever of the two fields is there.
+        let only = |extra: Value| {
+            let mut game = json!({"participants": [{"teamId": 100}]});
+            game.as_object_mut().unwrap().extend(extra.as_object().unwrap().clone());
+            match_detail(&with_game(game), &statics(), 9001, None).unwrap()["mode"].clone()
+        };
+        assert_eq!(only(json!({"queueId": 450})), "ARAM");
+        assert_eq!(only(json!({"gameMode": "KIWI"})), "ARAM: Mayhem");
+        assert_eq!(only(json!({"queueId": 0, "gameMode": "CLASSIC"})), "Summoner's Rift");
+    }
+
+    #[test]
+    fn match_detail_takes_the_result_from_the_team_line_when_players_have_none() {
+        let mut game = full_game();
+        for p in game["participants"].as_array_mut().unwrap() {
+            p["stats"].as_object_mut().unwrap().remove("win");
+        }
+        let detail = match_detail(&with_game(game.clone()), &statics(), 9001, None).unwrap();
+        assert_eq!((&detail["teams"][0]["won"], &detail["teams"][1]["won"]), (&json!(false), &json!(true)));
+        // A word that is neither: no result.
+        game["teams"] = json!([{"teamId": 100, "win": "Maybe"}, {"teamId": 200}]);
+        let detail = match_detail(&with_game(game), &statics(), 9001, None).unwrap();
+        assert!(detail["teams"][0].get("won").is_none() && detail["teams"][1].get("won").is_none());
+    }
+
+    #[test]
+    fn a_match_the_client_does_not_know_is_a_plain_sentence() {
+        // An unknown id, an answer that is not a game, and a game with nobody on either side.
+        assert_eq!(match_detail(&Fake::default(), &statics(), 5, None).unwrap_err(), "That match is not available.");
+        for body in [json!("not ready"), json!({"message": "x"}), json!({"participants": []}), json!({"participants": [{"teamId": 300}]})] {
+            assert_eq!(match_detail(&with_game(body.clone()), &statics(), 9001, None).unwrap_err(), "That match is not available.", "{body}");
+        }
+        let mut fake = Fake::default();
+        fake.gets.insert("/lol-match-history/v1/games/9001".to_string(), "<html>".to_string());
+        assert_eq!(match_detail(&fake, &statics(), 9001, None).unwrap_err(), "That match is not available.");
+
+        struct Down;
+        impl Lcu for Down {
+            fn get(&self, _: &str) -> Result<(u16, String), String> {
+                Err("refused".to_string())
+            }
+            fn post(&self, _: &str, _: &str) -> Result<(u16, String), String> {
+                panic!("never writes")
+            }
+            fn put(&self, _: &str, _: &str) -> Result<(u16, String), String> {
+                panic!("never writes")
+            }
+            fn patch(&self, _: &str, _: &str) -> Result<(u16, String), String> {
+                panic!("never writes")
+            }
+        }
+        assert_eq!(match_detail(&Down, &statics(), 9001, None).unwrap_err(), "The League client did not answer.");
+    }
+
+    #[test]
+    fn lookup_matches_carry_the_match_id_and_champions_are_summed() {
+        let mut fake = in_game("None");
+        let game = |id: Value, at: i64, champion: i64, win: bool, k: i64, d: i64, a: i64| json!({"gameId": id, "gameType": "MATCHED_GAME", "queueId": 420, "gameCreation": at, "gameDuration": 1800, "participants": [{"championId": champion, "stats": {"win": win, "kills": k, "deaths": d, "assists": a}}]});
+        let mut games = vec![
+            game(json!(101), 9, 1, true, 4, 0, 6),
+            game(json!(102), 8, 266, true, 5, 2, 7),
+            game(json!(103), 7, 266, false, 1, 3, 3),
+            game(json!(104), 6, 266, true, 10, 0, 0),
+            game(json!(0), 5, 77, false, 0, 4, 1),
+            game(json!("x"), 4, 1, false, 0, 0, 0),
+        ];
+        // A custom game counts nowhere, whatever happened in it.
+        let mut custom = game(json!(105), 10, 266, true, 50, 0, 50);
+        custom["gameType"] = json!("CUSTOM_GAME");
+        games.push(custom);
+        fake.gets.insert(HISTORY_PATH.to_string(), json!({"games": {"games": games}}).to_string());
+        let me = lookup(&fake, "", &names).unwrap();
+        let matches = me["matches"].as_array().unwrap();
+        assert_eq!(matches.iter().map(|m| m.get("match_id").cloned()).collect::<Vec<_>>(), vec![Some(json!(101)), Some(json!(102)), Some(json!(103)), Some(json!(104)), None, None]);
+        assert_eq!(
+            me["champions"],
+            json!([
+                // (5+7 + 1+3 + 10+0) / 5 deaths.
+                {"champion_id": 266, "champion": "Aatrox", "games": 3, "wins": 2, "losses": 1, "kda": 5.2},
+                // No deaths at all counts as one.
+                {"champion_id": 1, "champion": "Annie", "games": 2, "wins": 1, "losses": 1, "kda": 10.0},
+                {"champion_id": 77, "champion": "#77", "games": 1, "wins": 0, "losses": 1, "kda": 0.3},
+            ])
+        );
+        assert_eq!(me["recent"], json!({"wins": 3, "losses": 3}));
+    }
+
+    #[test]
+    fn lookup_lists_at_most_eight_champions_and_none_without_games() {
+        let mut fake = in_game("None");
+        // Ten champions; champion 10 twice, the rest once, newest first.
+        let games: Vec<Value> = (1..=11).map(|i| json!({"gameId": i, "gameCreation": 100 - i, "participants": [{"championId": i.min(10), "stats": {"win": true}}]})).collect();
+        fake.gets.insert(HISTORY_PATH.to_string(), json!({"games": {"games": games}}).to_string());
+        let champions = lookup(&fake, "", &names).unwrap()["champions"].clone();
+        let ids: Vec<i64> = champions.as_array().unwrap().iter().map(|c| c["champion_id"].as_i64().unwrap()).collect();
+        // Most played first, then the more recently played.
+        assert_eq!(ids, vec![10, 1, 2, 3, 4, 5, 6, 7]);
+        assert_eq!(champions[0], json!({"champion_id": 10, "champion": "#10", "games": 2, "wins": 2, "losses": 0, "kda": 0.0}));
+        // Only custom games, or none: an empty list. No history at all: no list.
+        fake.gets.insert(HISTORY_PATH.to_string(), r#"{"games":{"games":[{"gameType":"CUSTOM_GAME","participants":[{"championId":1,"stats":{"win":true}}]}]}}"#.to_string());
+        assert_eq!(lookup(&fake, "", &names).unwrap()["champions"], json!([]));
+        fake.gets.remove(HISTORY_PATH);
+        assert!(lookup(&fake, "", &names).unwrap().get("champions").is_none());
+    }
+
+    #[test]
+    fn scouting_rows_stay_small() {
+        let fake = in_game("InProgress");
+        let rows = step(&fake, &mut None, 10, &names);
+        assert_eq!(rows["loading"], 0);
+        assert!(rows["mine"][0].get("champions").is_none() && rows["mine"][0].get("matches").is_none());
     }
 
     #[test]

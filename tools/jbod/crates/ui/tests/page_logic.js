@@ -185,6 +185,19 @@ test("the drop history is only spoken of when the suite says it kept it", () => 
   }
 });
 
+test("a quiet drop history speaks of the last 14 days and never of the whole ledger", () => {
+  const quiet = { state: "kept", coveredFrom: "2026-10-07T12:00:00", incidents14d: 0, lesser14d: 0, findings: [] };
+  assert.equal(page.dropsTotals(quiet), "No storage incident in the last 14 days.");
+  assert.doesNotMatch(page.dropsTotals(quiet), /since|ledger/);
+});
+
+test("a drop history with a hole is never called quiet", () => {
+  const holed = { state: "kept", incidents14d: 0, lesser14d: 0, findings: [{ code: "drop-history-unavailable", text: "Drop history: gap." }] };
+  assert.match(page.dropsTotals(holed), /in the part of the history that could be read: it has holes/);
+  const counted = { state: "kept", incidents24h: 1, incidents14d: 2, wholeEnclosure14d: 1, lesser14d: 0, findings: [] };
+  assert.equal(page.dropsTotals(counted), "Last 24 h: 1 drop; last 14 days: 2 drops, 1 of them the whole dock.");
+});
+
 if (failures.length) {
   console.error(failures.join("\n"));
   process.exit(1);
