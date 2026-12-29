@@ -258,6 +258,7 @@ function draw() {
       : newer(s.version, s.old) > 0 ? "Version " + s.old + " is installed. An update keeps your data and settings."
       : newer(s.version, s.old) < 0 ? "Version " + s.old + ", which is newer, is installed."
       : "This version is installed. Installing again repairs it" + (single() ? "." : " or changes the tools.");
+    if (s.retired.length) $("w-what").textContent += " It removes " + names(s.retired) + ", no longer part of Home Tools; what you saved in " + (s.retired.length === 1 ? "it" : "them") + " stays.";
     $("choose").textContent = single() ? "Options" : "Choose tools";
     $("w-desk").hidden = !single() || !!s.old;
     $("w-start").hidden = !deck() || !!s.otherStartup || !!s.old;

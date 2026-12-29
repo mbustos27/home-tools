@@ -25,7 +25,7 @@ const HELP: &str = "home-tools-setup.exe               install or update in a wi
   --quiet                          no window; the exit code says how it went
   --dir FOLDER                     where the tools go
   --tools NAME,NAME                only these (budget-peek, shop-hub, ...)
-  --profile NAME                   Launch Deck and one group: everyday, games, drives, claude
+  --profile NAME                   Launch Deck and one group: everyday, games, drives
   --no-start-menu  --desktop  --no-startup
   --try FOLDER                     keep everything inside FOLDER, to look around
 
@@ -291,8 +291,7 @@ fn start_state(job: &Job, p: &Places) -> Value {
     let names = |group: &str| match group {
         "everyday" => "Every day",
         "games" => "Games",
-        "drives" => "Drives",
-        _ => "Claude and research",
+        _ => "Drives",
     };
     let old = engine::record(&p.dir);
     let had = old.as_ref().map(|r| r.choice.tools.clone()).unwrap_or_default();
@@ -333,6 +332,7 @@ fn there(p: &Places, offers: &[String]) -> Value {
     json!({
         "dir": p.dir,
         "old": rec.as_ref().and_then(|r| r.oldest(offers)),
+        "retired": rec.as_ref().map(engine::retired).unwrap_or_default(),
         "installed": rec.map(|r| r.choice.tools),
         "otherStartup": engine::other_startup(p),
     })

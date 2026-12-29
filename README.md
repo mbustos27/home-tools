@@ -1,10 +1,10 @@
 <div align="center">
 
-<img alt="A house built from 14 tool icons" src="docs/images/house.svg" width="200">
+<img alt="A house built from 10 tool icons" src="docs/images/house.svg" width="200">
 
 # Home Tools
 
-**14 small tools for a Windows PC, free and without an account.**<br>See what you can spend this week. Track your packages. Pick tonight's game.<br>Find out what is filling your drive. Install all of them, or only the one you want.
+**10 small tools for a Windows PC, free and without an account.**<br>See what you can spend this week. Track your packages. Pick tonight's game.<br>Find out what is filling your drive. Install all of them, or only the one you want.
 
 <a href="../../releases/latest/download/home-tools-setup.exe"><img alt="Download for Windows" src="docs/images/download.svg"></a>
 
@@ -36,20 +36,16 @@
 | How do I open anything without hunting for its icon? | [Launch&nbsp;Deck](#launch-deck) |
 | What should we play tonight? | [Game&nbsp;Night](#game-night) |
 | Which runes do I use, and who am I up against? | [Lane&nbsp;Check](#lane-check) |
-| How do I show my game collection on the TV? | [Museum&nbsp;Wing](#museum-wing) |
 | What are my Pokémon cards worth? | [Card&nbsp;Ledger](#card-ledger) |
 | What is filling up my drive? | [Space&nbsp;Hunter](#space-hunter) |
 | Is one of my drives failing? | [Drives](#drives) |
 | How do I sell a used drive safely? | [Drive&nbsp;Flipper](#drive-flipper) |
-| How do I read Wikipedia without internet? | [Library](#library) |
-| What do people on Reddit say about it? | [Reddit&nbsp;Search](#reddit-search) |
-| Is my project safe to publish? | [Broadcast](#broadcast) |
 
 ## Install
 
 1. [Download the installer](../../releases/latest/download/home-tools-setup.exe) and open it. Windows may say it does not know the publisher, because
    the programs are not signed. **More info**, then **Run anyway**, opens it.
-2. Choose **Everything**, or a set: **Every day**, **Games**, **Drives**, or **Claude and research**. **Choose tools** lets you pick them one by one.
+2. Choose **Everything**, or a set: **Every day**, **Games** or **Drives**. **Choose tools** lets you pick them one by one.
 3. Open a tool from the Start menu. If you installed Launch Deck, open it once; after that, **Alt+Space** finds the rest.
 
 **Want only one?** Use the install link under that tool. Each is 3 to 11 MB, and you can add others later.
@@ -65,6 +61,8 @@ It needs no administrator rights. A newer installer updates the tools and keeps 
 <summary>Removing it, checking the download, using it without installing</summary>
 
 - **Remove it** in Windows Settings, under Installed apps: all the tools, or the ones you choose. What you saved in them stays on the PC.
+- **Coming from 0.6.2 or older?** Library, Museum Wing, Reddit Search and Broadcast are no longer part of the package, and an update removes
+  them. What you saved in them stays on the PC. [Version 0.6.2](../../releases/tag/v0.6.2) still has them.
 - **Check the download:** each release lists checksums in `SHA256SUMS.txt`, and
   `gh attestation verify home-tools-setup.exe --repo mbustos27/home-tools` shows that GitHub built the file from this code.
 - **Without installing:** [download the zip](../../releases/latest), unpack it and run `.\home-tools.exe start` in that folder.
@@ -182,17 +180,6 @@ It needs no administrator rights. A newer installer updates the tools and keeps 
 
 **[Install Lane Check](../../releases/latest/download/lane-check-setup.exe)** · [Details](tools/lane-check)
 
-### [Museum Wing](tools/museum-wing)
-
-**Walk through your game collection as a pixel-art museum on your TV.** Each console has its own hall. Your games hang on the walls as framed box art, and you walk past them with a controller and start one from its frame. There is a library for your books and a room for your PC and its drives. It changes nothing in your collection.
-
-<img alt="Museum Wing: a skeleton in a top hat walks past fifteen framed, made-up games" src="docs/images/museum-wing.webp" width="680">
-
-- **Good for you if** you have a PC on the TV and want to stroll through your games instead of scrolling a list.
-- **Needs** games set up in [ES-DE](https://es-de.org), a free front end for emulators. Books come from Library, and the drives from Drives.
-
-**[Install Museum Wing](../../releases/latest/download/museum-wing-setup.exe)** · [Details](tools/museum-wing)
-
 ### [Card Ledger](tools/card-ledger)
 
 **What your Pokémon cards are worth in the condition they are really in.** Collection apps list every card as Near Mint, which is rarely true. Here every card starts as unchecked. You pick its real condition and its value follows, for the right printing. It also flags likely scanning mistakes and says which cards belong in a toploader, a binder or the bulk box.
@@ -208,20 +195,6 @@ It needs no administrator rights. A newer installer updates the tools and keeps 
 **[Install Card Ledger](../../releases/latest/download/card-ledger-setup.exe)** · [Details](tools/card-ledger)
 
 ## Drives and space
-
-### [Library](tools/library)
-
-**Offline Wikipedia, books and guides, with a check that no file was damaged.** Opens and searches Wikipedia and other reference works with no internet. For every file it keeps where it came from and why you may keep a copy, and it can check later that nothing on the drive was lost or damaged.
-
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/images/library-dark.webp">
-  <img alt="Library: a list of offline Wikipedia and reference files with their sizes" src="docs/images/library-light.webp" width="680">
-</picture>
-
-- **Good for you if** you keep reference material for trips, outages or a place without internet.
-- **Needs** files you download yourself, such as the free offline Wikipedia from [Kiwix](https://library.kiwix.org) (ZIM files). None are included. Adding files is done with commands.
-
-**[Install Library](../../releases/latest/download/library-setup.exe)** · [Details](tools/library)
 
 ### [Drives](tools/jbod)
 
@@ -264,39 +237,6 @@ It needs no administrator rights. A newer installer updates the tools and keeps 
 
 **[Install Drive Flipper](../../releases/latest/download/drive-flipper-setup.exe)** · [Details](tools/drive-flipper)
 
-## Claude Code and research
-
-### [Reddit Search](tools/reddit-search)
-
-**Saves Reddit threads as clean text you can search and quote.** Give it a thread's link and it saves the post and its best comments, each with author, date, score and link. Everything saved can be searched later, also offline. It reads a public archive, Arctic Shift, so you need no Reddit account.
-
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/images/reddit-search-dark.webp">
-  <img alt="Reddit Search: a saved, made-up thread with its comments, dates and scores" src="docs/images/reddit-search-light.webp" width="680">
-</picture>
-
-- **Good for you if** you are researching a product or a problem and want to quote what people said, with links.
-- **Needs** links to threads, added with a command. The window searches what is saved. It also works as a tool for an AI assistant.
-
-**[Install Reddit Search](../../releases/latest/download/reddit-search-setup.exe)** · [Details](tools/reddit-search)
-
-### [Broadcast](tools/broadcast)
-
-**One note that every Claude Code project reads, and a check for leaked secrets.** For people who use Claude Code, Anthropic's coding assistant. Write an instruction once and every project on your PC reads it at its next start. A note can have an end date.
-
-- **Release check.** Before you publish a project, it looks for passwords, keys, email addresses and folder names in the files, and in earlier versions if you ask.
-- **Usage limits.** Shows when Claude Code hit a usage limit. The included program `lw` helps background work continue afterward.
-
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/images/broadcast-dark.webp">
-  <img alt="Broadcast: the release check found a key, a password, an email address and a user folder" src="docs/images/broadcast-light.webp" width="680">
-</picture>
-
-- **Good for you if** you repeat the same instructions in every project, or are about to make a project public.
-- **Needs** [Claude Code](https://claude.com/claude-code). The release check works without it, on any project in git.
-
-**[Install Broadcast](../../releases/latest/download/broadcast-setup.exe)** · [Details](tools/broadcast)
-
 ## Settings, keys and program names
 
 Each tool's own README has its commands, its settings and where it keeps its data. Tools that use an outside service ask for
@@ -313,14 +253,10 @@ your own key in their settings; none is included.
 | Medication Reminders | `hs-meds`, `meds`, `hs` |
 | Game Night | `gamenight` |
 | Lane Check | `lane-check` |
-| Museum Wing | `museum-wing` |
 | Card Ledger | `card-ledger` |
-| Library | `library`, `library-app` |
 | Drives | `jbod` |
 | Space Hunter | `space-hunter` |
 | Drive Flipper | `drive-flipper` |
-| Reddit Search | `rdt` |
-| Broadcast | `broadcast`, `lw` |
 
 </details>
 

@@ -1,7 +1,0 @@
-/target
-*.tmp
-/cache
-*.sqlite
-*.sqlite-*
-
-/dist

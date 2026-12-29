@@ -1,7 +1,0 @@
-/target
-*.tmp
-*.library-tmp
-/shots
-/target-zim
-/target-app
-/dist

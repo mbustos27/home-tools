@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.7.0
+
+- **10 tools instead of 14.** Library, Museum Wing, Reddit Search and Broadcast are no longer part of the package: they need extra setup,
+  typed commands or Claude Code. An update removes them and says so first. What you saved in them stays on the PC, and version 0.6.2
+  still has them.
+- The installer describes each tool in plainer words.
+- The set **Claude and research** is gone from the installer, and so is `--profile claude`.
+
 ## 0.6.2
 
 - Opening a tool that already runs brings its window forward, also with `launch-deck open` and for Game Night. Some of these still

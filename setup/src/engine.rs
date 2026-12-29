@@ -18,6 +18,14 @@ const MARK: &[u8; 8] = b"HOMETOOL";
 /// The value Launch Deck itself writes, so its own switch shows the same.
 const RUN_NAME: &str = "launch-deck";
 
+/// Tools that were part of the package up to 0.6.2: name, folder, and what they put in the install folder. An update removes them.
+const RETIRED: [(&str, &str, &[&str]); 4] = [
+    ("Library", "library", &["library.exe", "library-app.exe"]),
+    ("Museum Wing", "museum-wing", &["museum-wing.exe"]),
+    ("Reddit Search", "reddit-search", &["rdt.exe"]),
+    ("Broadcast", "broadcast", &["broadcast.exe", "lw.exe", "limit-watchdog-skill"]),
+];
+
 /// Where things go. `scratch` keeps everything in one folder, for trying setup out.
 #[derive(Clone)]
 pub struct Places {
@@ -122,6 +130,19 @@ impl Record {
 
 pub fn record(dir: &Path) -> Option<Record> {
     serde_json::from_slice(&fs::read(dir.join(RECORD)).ok()?).ok()
+}
+
+/// Installed tools that are not part of the package any more.
+pub fn retired(rec: &Record) -> Vec<&'static str> {
+    let had = RETIRED.iter().filter(|(_, folder, _)| rec.versions.contains_key(*folder));
+    had.map(|(name, ..)| *name).collect()
+}
+
+fn from_retired(rel: &str) -> bool {
+    let top = rel.split('/').next().unwrap_or(rel);
+    RETIRED
+        .iter()
+        .any(|(_, folder, files)| files.contains(&top) || rel == format!("icons/{folder}.ico"))
 }
 
 /// The zip packed behind this program, if there is one.
@@ -392,14 +413,10 @@ fn icon(folder: &str) -> &'static [u8] {
         "health-suite",
         "game-night",
         "lane-check",
-        "museum-wing",
         "card-ledger",
-        "library",
         "jbod",
         "space-hunter",
-        "drive-flipper",
-        "reddit-search",
-        "broadcast"
+        "drive-flipper"
     )
 }
 
@@ -443,7 +460,7 @@ pub fn install(pack: &mut Pack, me: &Path, p: &Places, c: &Choice, mut step: imp
     let gone = old.iter().flat_map(|r| &r.files).filter(|f| !files.contains(f)).cloned();
     let (stay, gone): (Vec<String>, Vec<String>) = gone.partition(|f| match owner(f, &all) {
         Some(t) => !offers.iter().any(|o| o == t),
-        None => offers.len() < all.len(),
+        None => offers.len() < all.len() && !from_retired(f),
     });
     let mut swap = Swap {
         dir: &p.dir,
@@ -468,6 +485,13 @@ pub fn install(pack: &mut Pack, me: &Path, p: &Places, c: &Choice, mut step: imp
 
     // From here on the tools are in place, so a problem is a note.
     let mut notes = vec![];
+    let left_out = old.as_ref().map(retired).unwrap_or_default();
+    if !left_out.is_empty() {
+        notes.push(format!(
+            "No longer part of Home Tools, and removed: {}. What you saved in them is still on this computer. Version 0.6.2 still has them.",
+            left_out.join(", ")
+        ));
+    }
     let had = old.as_ref().map(|r| r.shortcuts.clone()).unwrap_or_default();
     let (again, mut links): (Vec<PathBuf>, Vec<PathBuf>) = had
         .into_iter()
@@ -477,7 +501,7 @@ pub fn install(pack: &mut Pack, me: &Path, p: &Places, c: &Choice, mut step: imp
     }
     links.extend(shortcuts(p, c, &tools, &again, &mut notes));
     let mut versions = old.as_ref().map(|r| r.versions.clone()).unwrap_or_default();
-    versions.retain(|t, _| !offers.contains(t));
+    versions.retain(|t, _| !offers.contains(t) && all.iter().any(|a| a.folder == *t));
     versions.extend(tools.iter().map(|t| (t.folder.clone(), VERSION.to_string())));
     let mut choice = Choice {
         tools: all
@@ -863,7 +887,7 @@ mod tests {
         assert_eq!(heard, Choice::all().tools, "every tool is heard once, in the order of the list");
         assert_eq!(f.text("peek.exe"), "one peek.exe");
         assert_eq!(f.text(APP), "the setup program");
-        assert!(f.has("buy-check-extension/deep/file.txt") && f.has("icons/library.ico") && !f.has(".new") && !f.has(".old"));
+        assert!(f.has("buy-check-extension/deep/file.txt") && f.has("icons/jbod.ico") && !f.has(".new") && !f.has(".old"));
         let link = f.p.menu.join("Budget.lnk");
         assert_eq!(full(&win::shortcut_target(&link).unwrap()), full(&f.p.dir.join(APP)));
         assert_eq!(
@@ -913,6 +937,58 @@ mod tests {
         assert_eq!(record(&f.p.dir).unwrap().choice.tools, ["launch-deck", "budget-peek"]);
     }
 
+    /// A folder as 0.6.2 left it, with tools that are gone from the package since.
+    fn with_retired(name: &str) -> Fx {
+        let f = Fx::new(name);
+        f.install("one", &Choice::all()).unwrap();
+        let mut rec = record(&f.p.dir).unwrap();
+        for n in [
+            "library.exe",
+            "library-app.exe",
+            "icons/library.ico",
+            "broadcast.exe",
+            "lw.exe",
+            "limit-watchdog-skill/SKILL.md",
+        ] {
+            let at = f.p.dir.join(n);
+            fs::create_dir_all(at.parent().unwrap()).unwrap();
+            fs::write(at, "old").unwrap();
+            rec.files.push(n.into());
+        }
+        for (name, folder) in [("Library", "library"), ("Broadcast", "broadcast")] {
+            let link = f.p.menu.join(format!("{name}.lnk"));
+            win::shortcut(&link, &f.p.dir.join(APP), &format!("open {folder}"), "", &f.p.dir.join(APP)).unwrap();
+            rec.shortcuts.push(link);
+            rec.versions.insert(folder.into(), "0.6.2".into());
+            rec.choice.tools.push(folder.into());
+        }
+        fs::write(f.p.dir.join(RECORD), serde_json::to_vec(&rec).unwrap()).unwrap();
+        f
+    }
+
+    #[test]
+    fn an_update_removes_tools_that_left_the_package_and_says_so() {
+        for one in [false, true] {
+            let f = with_retired(if one { "retired-one" } else { "retired-all" });
+            assert_eq!(retired(&record(&f.p.dir).unwrap()), ["Library", "Broadcast"]);
+            fs::write(f.p.dir.join("notes.txt"), "mine").unwrap();
+            let done = if one {
+                add(&f, "two", "budget-peek", Choice::all())
+            } else {
+                f.install("two", &Choice::all()).unwrap()
+            };
+            assert!(done.notes.iter().any(|n| n.contains("Library, Broadcast")), "{:?}", done.notes);
+            assert!(!f.has("library.exe") && !f.has("library-app.exe") && !f.has("icons/library.ico"));
+            assert!(!f.has("broadcast.exe") && !f.has("lw.exe") && !f.has("limit-watchdog-skill"));
+            assert!(!f.p.menu.join("Library.lnk").exists() && !f.p.menu.join("Broadcast.lnk").exists());
+            assert!(f.has("notes.txt") && f.has("home-tools.exe") && f.has("shop.exe") && f.p.menu.join("Shop Hub.lnk").exists());
+            let rec = record(&f.p.dir).unwrap();
+            assert!(retired(&rec).is_empty() && rec.choice.tools == Choice::all().tools);
+            let again = f.install("three", &Choice::all()).unwrap();
+            assert!(again.notes.is_empty(), "it is said once: {:?}", again.notes);
+        }
+    }
+
     #[test]
     fn a_failed_update_leaves_the_old_version_working() {
         let f = Fx::new("failed");
@@ -929,16 +1005,16 @@ mod tests {
         let held = fs::OpenOptions::new()
             .read(true)
             .share_mode(1)
-            .open(f.p.dir.join("rdt.exe"))
+            .open(f.p.dir.join("jbod.exe"))
             .unwrap();
         assert!(f.install("two", &Choice::all()).unwrap_err().contains("in use"));
         drop(held);
-        for x in ["peek.exe", "rdt.exe", "broadcast.exe", "launch-deck.exe"] {
+        for x in ["peek.exe", "jbod.exe", "space-hunter.exe", "launch-deck.exe"] {
             assert_eq!(f.text(x), format!("one {x}"));
         }
         assert!(!f.has(".new") && !f.has(".old"));
         f.install("two", &Choice::all()).unwrap();
-        assert_eq!(f.text("rdt.exe"), "two rdt.exe");
+        assert_eq!(f.text("jbod.exe"), "two jbod.exe");
     }
 
     #[test]
@@ -1065,7 +1141,7 @@ mod tests {
         );
 
         // The big one takes over: what it is not asked for goes, and Budget keeps its place on the desktop.
-        f.install("three", &only(&["budget-peek", "library"])).unwrap();
+        f.install("three", &only(&["budget-peek", "jbod"])).unwrap();
         assert!(f.text("peek.exe").starts_with("three") && !f.has("shop.exe") && !f.has("launch-deck.exe") && f.has("home-tools.exe"));
         assert!(f.p.desktop.join("Budget.lnk").exists() && !f.p.menu.join("Shop Hub.lnk").exists());
         assert_eq!(uninstall(&f.p, &Choice::all().tools).unwrap().left, 0);
@@ -1090,7 +1166,7 @@ mod tests {
         uninstall(&f.p, &["launch-deck".to_string()]).unwrap();
         assert!(win::value_names(&f.p.run).is_empty() && !f.p.deck.join("config.toml").exists() && f.has("peek.exe"));
         let rest = record(&f.p.dir).unwrap().choice.tools;
-        assert_eq!(rest.len(), 12);
+        assert_eq!(rest.len(), 8);
         uninstall(&f.p, &rest).unwrap();
         assert!(!f.p.dir.exists() && win::read_text(&f.p.key, "DisplayName").is_none());
     }
@@ -1099,7 +1175,7 @@ mod tests {
     fn a_profile_is_launch_deck_and_one_group() {
         assert_eq!(
             profile("games").unwrap(),
-            ["launch-deck", "game-night", "lane-check", "museum-wing", "card-ledger"]
+            ["launch-deck", "game-night", "lane-check", "card-ledger"]
         );
         assert_eq!(profile("everything").unwrap(), Choice::all().tools);
         assert!(profile("x").unwrap_err().contains("everyday"));
@@ -1120,7 +1196,7 @@ mod tests {
 
     #[test]
     fn the_oldest_version_among_some_tools() {
-        let versions = [("budget-peek", "0.10.0"), ("library", "0.9.2")]
+        let versions = [("budget-peek", "0.10.0"), ("shop-hub", "0.9.2")]
             .map(|(t, v)| (t.to_string(), v.to_string()))
             .into();
         let r = Record {

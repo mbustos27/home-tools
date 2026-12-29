@@ -125,11 +125,11 @@ jobs:
             if ($one.ExitCode -ne 0) { Write-Error "no installer for $folder"; exit 1 }
           }
           # Two of them, one after the other, into one folder: the second joins the first.
-          foreach ($f in 'budget', 'library') {
+          foreach ($f in 'budget', 'drives') {
             $in = Start-Process "./$f-setup.exe" -ArgumentList --quiet, --try, $try -Wait -PassThru
             if ($in.ExitCode -ne 0) { Write-Error "installing $f failed"; exit 1 }
           }
-          if (-not ((Test-Path "$try/Home Tools/peek.exe") -and (Test-Path "$try/Home Tools/library-app.exe"))) { Write-Error 'one of the two is missing'; exit 1 }
+          if (-not ((Test-Path "$try/Home Tools/peek.exe") -and (Test-Path "$try/Home Tools/jbod.exe"))) { Write-Error 'one of the two is missing'; exit 1 }
           $sums = foreach ($f in (Get-Item *-setup.exe).Name + "$name.zip") { "$((Get-FileHash $f -Algorithm SHA256).Hash.ToLower()) *$f`n" }
           [IO.File]::WriteAllText("$PWD/SHA256SUMS.txt", -join $sums)
           "ZIP=$name.zip" | Out-File -Append -Encoding utf8 $env:GITHUB_ENV

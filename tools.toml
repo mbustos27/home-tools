@@ -79,16 +79,6 @@ keep_running = true
 words = "lol league deadlock runes"
 
 [[tool]]
-name = "Museum Wing"
-folder = "museum-wing"
-group = "games"
-about = "Walk through your game collection as a pixel-art museum on your TV."
-programs = ["museum-wing"]
-[tool.launcher]
-run = ["museum-wing.exe"]
-words = "pixel gallery"
-
-[[tool]]
 name = "Card Ledger"
 folder = "card-ledger"
 source = "card-ledger-public"
@@ -99,17 +89,6 @@ programs = ["card-ledger"]
 run = ["card-ledger.exe", "ui", "--no-open"]
 port = 8785
 words = "pokemon tcg prices"
-
-[[tool]]
-name = "Library"
-folder = "library"
-source = "library-rs"
-group = "drives"
-about = "Offline Wikipedia, books and guides, with a check that no file was damaged."
-programs = ["library", "library-app"]
-[tool.launcher]
-run = ["library-app.exe"]
-words = "books zim reader wikipedia"
 
 [[tool]]
 name = "Drives"
@@ -147,28 +126,6 @@ run = ["drive-flipper.exe", "ui"]
 port = 8778
 words = "ssd hdd resale certificate"
 
-[[tool]]
-name = "Reddit Search"
-folder = "reddit-search"
-group = "claude"
-about = "Saves Reddit threads as clean text you can search and quote."
-programs = ["rdt"]
-[tool.launcher]
-run = ["rdt.exe", "ui", "--no-open"]
-port = 8779
-words = "rdt posts"
-
-[[tool]]
-name = "Broadcast"
-folder = "broadcast"
-group = "claude"
-about = "One note that every Claude Code project reads, and a check for leaked secrets."
-programs = ["broadcast"]
-[tool.launcher]
-run = ["broadcast.exe", "ui", "--no-open"]
-port = 8784
-words = "claude notes release scrub secrets limits"
-
 [[part]]
 folder = "buy-check"
 of = "shop-hub"
@@ -191,14 +148,3 @@ of = "shop-hub"
 [[part]]
 folder = "inbox-ledger"
 of = "shop-hub"
-
-[[part]]
-folder = "release-scrub"
-of = "broadcast"
-
-[[part]]
-folder = "limit-watchdog"
-of = "broadcast"
-programs = ["lw"]
-crate = "lw"
-extra = ["skill"]
