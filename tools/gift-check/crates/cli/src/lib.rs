@@ -2,7 +2,7 @@
 
 use gift_check_core::capture;
 use gift_check_core::db::{Db, Query, Sort};
-use gift_check_core::model::{Product, Recipient};
+use gift_check_core::model::{GiftPlan, PlanItem, Product, Recipient};
 use gift_check_core::stores::{valid_currency, valid_host, SourceKind, StoreCfg};
 use gift_check_core::{plan, time, Config};
 use std::collections::{HashMap, HashSet};
@@ -26,6 +26,8 @@ USAGE: gift-check [--data-dir DIR] <command> ...
   recipient list
   plan --recipient <nick> --budget <N> [--store S] [--json]
                                            suggest a bracelet and charms within the budget
+  plan save <name> <store:id>... [--recipient <nick>] [--budget N]
+                                           keep a gift plan; plan list and plan delete <number> go with it
   export --json                            everything as JSON, for agents
   ui [--no-open] [--port N]                the window, on http://127.0.0.1:8781/
 
@@ -541,8 +543,72 @@ fn recipient(db: &Db, rest: &[String]) -> Result<i32, String> {
     }
 }
 
+fn save_plan(db: &Db, a: &Args) -> Result<i32, String> {
+    let usage = "usage: gift-check plan save <name> <store:id>... [--recipient <nick>] [--budget N]";
+    let name = a.pos.get(1).ok_or(usage)?;
+    let items: Vec<PlanItem> = a.pos[2..]
+        .iter()
+        .map(|w| {
+            let (store, id) = w.split_once(':').ok_or(usage)?;
+            serde_json::from_value(serde_json::json!({ "store": store, "id": id })).map_err(|e| e.to_string())
+        })
+        .collect::<Result<_, String>>()?;
+    if items.is_empty() {
+        return Err(usage.into());
+    }
+    if let Some(nick) = a.val("recipient") {
+        db.recipient(nick)?.ok_or_else(|| format!("no recipient called {nick:?}"))?;
+    }
+    let (_, missing) = db.plan_products(&items)?;
+    if !missing.is_empty() {
+        return Err(format!("not in the catalog: {}", missing.join(", ")));
+    }
+    let id = db.save_plan(&GiftPlan {
+        id: None,
+        name: name.clone(),
+        recipient: a.val("recipient").map(String::from),
+        budget: a.num("budget")?,
+        items,
+        created_at: None,
+        updated_at: None,
+    })?;
+    println!("Saved as plan {id}.");
+    Ok(0)
+}
+
 fn plan_cmd(db: &Db, cfg: &Config, rest: &[String]) -> Result<i32, String> {
     let a = Args::parse(rest, &["recipient", "budget", "store"], &["json"])?;
+    match a.pos.first().map(String::as_str) {
+        Some("save") => return save_plan(db, &a),
+        Some("list") => {
+            let plans = db.plans()?;
+            if a.flags.contains("json") {
+                println!("{}", serde_json::to_string_pretty(&plans).map_err(|e| e.to_string())?);
+                return Ok(0);
+            }
+            if plans.is_empty() {
+                println!("No saved plans.");
+            }
+            for p in plans {
+                let who = p.recipient.map(|r| format!("  for {r}")).unwrap_or_default();
+                println!("{}  {}{who}", p.id.unwrap_or(0), p.name);
+                for i in p.items {
+                    println!("     {} x {}:{}  {} when saved", i.qty, i.store, i.id, money(i.saved_price));
+                }
+            }
+            return Ok(0);
+        }
+        Some("delete") => {
+            let id = a.pos.get(1).and_then(|n| n.parse().ok()).ok_or("usage: gift-check plan delete <number>")?;
+            if !db.delete_plan(id)? {
+                return Err(format!("no saved plan {id}; `gift-check plan list` has the numbers"));
+            }
+            println!("Deleted plan {id}.");
+            return Ok(0);
+        }
+        Some(other) => return Err(format!("plan {other:?}? save, list and delete are the words; without one it suggests")),
+        None => {}
+    }
     let nick = a
         .val("recipient")
         .ok_or("usage: gift-check plan --recipient <nick> --budget <N> [--store S]")?;
@@ -601,4 +667,46 @@ fn plan_cmd(db: &Db, cfg: &Config, rest: &[String]) -> Result<i32, String> {
         }
     }
     Ok(0)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_gift_plan_is_saved_listed_and_deleted() {
+        let dir = std::env::temp_dir().join(format!("gift-check-plan-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let file = dir.join("capture.json");
+        let taken = time::now_utc();
+        std::fs::write(
+            &file,
+            format!(
+                r#"{{"schema": 1, "store": "pandora-us", "origin": "https://us.pandora.net", "captured_at": "{taken}", "complete": false,
+                "complete_listings": [], "sources": ["https://us.pandora.net/en/charms/"], "products": [{{"id": "A1", "name": "Cat Charm",
+                "url": "https://us.pandora.net/en/charms/a1.html", "category": "charms", "listing": "charms", "kind": "charm",
+                "in_stock": true, "currency": "USD", "list_price": 40.0, "price": 40.0}}]}}"#
+            ),
+        )
+        .unwrap();
+        let go = |words: &[&str]| {
+            let mut a = vec!["--data-dir".to_string(), dir.display().to_string()];
+            a.extend(words.iter().map(|w| w.to_string()));
+            run(a)
+        };
+        let plans = || Db::open(&gift_check_core::db_path(&dir)).unwrap().plans().unwrap();
+        assert_eq!(go(&["import", &file.display().to_string()]), Ok(0));
+        assert!(go(&["plan", "save", "Birthday", "pandora-us:nope"]).unwrap_err().contains("not in the catalog"));
+        assert!(go(&["plan", "save", "Birthday"]).unwrap_err().starts_with("usage"));
+        assert_eq!(go(&["plan", "save", "Birthday", "pandora-us:A1", "--budget", "50"]), Ok(0));
+        let saved = plans();
+        assert_eq!((saved.len(), saved[0].name.as_str(), saved[0].budget), (1, "Birthday", Some(50.0)));
+        assert_eq!(go(&["plan", "list"]), Ok(0));
+        let id = saved[0].id.unwrap().to_string();
+        assert_eq!(go(&["plan", "delete", &id]), Ok(0));
+        assert!(plans().is_empty());
+        assert!(go(&["plan", "delete", &id]).unwrap_err().contains("no saved plan"));
+        let _ = std::fs::remove_dir_all(dir);
+    }
 }

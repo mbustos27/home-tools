@@ -228,7 +228,10 @@ pub fn status(med: &Med, events: &[Event], now: Timestamp, tz: &TimeZone) -> Sta
             match slots.into_iter().find(|s| *s > now && !handled(events, *s)) {
                 Some(due) => Status::Upcoming { due },
                 // every slot in reach is logged ahead: the next day's first slot
-                None => Status::Upcoming { due: add_secs(now, DAY) },
+                None => {
+                    let further = slots_near(times, tz, add_secs(now, DAY)).into_iter().find(|s| *s > now && !handled(events, *s));
+                    Status::Upcoming { due: further.unwrap_or(add_secs(now, DAY)) }
+                }
             }
         }
         Schedule::Every { minutes } => match events.iter().filter(|e| e.at <= now).map(|e| e.at).max() {

@@ -1,6 +1,7 @@
 //! lane-check: a small local companion for two games, League of Legends
 //! and Deadlock.
 
+mod ask;
 mod autostart;
 mod deadlock;
 mod games;
@@ -87,6 +88,14 @@ const HELP: &str = "lane-check: a small local companion for League of Legends an
                                       click it for the window, right-click it to quit
   lane-check status                   say whether the League client is running (and the game
                                       phase) and whether Deadlock is installed and running
+  lane-check deadlock WHAT [NAME=VALUE]
+                                      the Deadlock side as JSON: heroes, items, hero id=N, me,
+                                      search q=NAME, player id=N, match id=N; rank=all|low|mid|high
+                                      with heroes, items and hero
+  lane-check league WHAT [NAME=VALUE]
+                                      the League side as JSON, while the window's program runs:
+                                      state, scout, lookup id=NAME#TAG, match id=N,
+                                      runes/apply index=N champion=NAME
   lane-check autostart on|off|status   start lane-check when you sign in to this computer
   lane-check help                      this text
 
@@ -273,6 +282,12 @@ fn run() -> Result<(), String> {
                 open_in_browser(&url);
             }
             server::serve(&config, port, dir.join("cache"), true)
+        }
+        Some(side @ ("deadlock" | "league")) => {
+            let rest = &args[1..];
+            let answer = if side == "league" { ask::league(rest, port)? } else { ask::deadlock(rest, &dir.join("cache"))? };
+            println!("{}", serde_json::to_string_pretty(&answer).map_err(|e| e.to_string())?);
+            Ok(())
         }
         Some("autostart") => {
             println!("{}", autostart::run(args.get(1).map(String::as_str))?);

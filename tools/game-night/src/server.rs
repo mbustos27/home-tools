@@ -217,6 +217,23 @@ fn get(app: &App, path: &str, qs: &[(String, String)]) -> Option<Result<Json, St
     })
 }
 
+/// Read-only questions that take words of their own.
+pub fn reads_with_words(what: &str) -> bool {
+    matches!(what, "recap" | "year")
+}
+
+/// The same answers without a server, for `gamenight ask`.
+pub fn answer(app: &App, what: &str, d: Option<&Value>) -> Result<Json, String> {
+    let path = format!("/api/{what}");
+    if d.is_none() || reads_with_words(what) {
+        let qs: Vec<(String, String)> = d.and_then(Value::as_object).into_iter().flatten().map(|(k, v)| (k.clone(), v.to_string())).collect();
+        if let Some(r) = get(app, &path, &qs) {
+            return r;
+        }
+    }
+    post(app, &path, d.unwrap_or(&json!({}))).map_err(|(_, m)| m)
+}
+
 fn handle(app: &App, token: &str, port: u16, mut req: Request) {
     if !host_ok(&req) {
         return err(req, 403, "bad host");

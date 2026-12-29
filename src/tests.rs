@@ -144,3 +144,29 @@ fn the_readme_lists_every_tool_and_counts_them() {
         );
     }
 }
+
+/// The page Claude reads: every tool is on it under its name, each command in it is a program we ship, and its links lead somewhere.
+#[test]
+fn the_claude_page_matches_the_tools() {
+    let (tools, page) = (catalog::load(), include_str!("../CLAUDE_SETUP.md"));
+    for t in &tools {
+        assert!(page.contains(&format!("\n### {}\n", t.name)), "no part for {}", t.name);
+        let row = page
+            .lines()
+            .any(|l| l.starts_with("| ") && l.contains(&format!("{} (`{}`)", t.name, t.folder)));
+        assert!(row, "{} is in no set", t.folder);
+    }
+    let usage = page.split("\n## 4.").nth(1).unwrap().split("\n## 5.").next().unwrap();
+    let mut commands = 0;
+    for block in usage.split("```powershell\n").skip(1) {
+        for line in block.split("```").next().unwrap().lines() {
+            let program = line.split(' ').next().unwrap();
+            assert!(tools.iter().any(|t| t.programs.iter().any(|p| p == program)), "{line}");
+            commands += 1;
+        }
+    }
+    assert!(commands > 40);
+    for link in page.split("](").skip(1).map(|l| l.split(')').next().unwrap()) {
+        assert!(link.starts_with("https://") || std::path::Path::new(link).exists(), "{link}");
+    }
+}

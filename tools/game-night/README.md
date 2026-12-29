@@ -58,6 +58,18 @@ Every game that fits the filters starts with the same share. The share changes w
 
 The names that flick past and the wheel are decoration. The winner is drawn first, from the whole pool, and the odds you see are the odds it was drawn with. "Another" never hands you the same game twice in a round.
 
+## From the command line
+
+`gamenight ask WHAT [NAME=VALUE ...]` does everything the page does and prints JSON, whether or not Game Night is open:
+
+```
+gamenight ask pick where=couch n=2 A=silly
+gamenight ask veto "title=It Takes Two"
+gamenight ask launch "title=It Takes Two"
+```
+
+`gamenight ask --help` has the whole list.
+
 ## Privacy and safety
 
 - It listens on `127.0.0.1` only. Every request must come from the page it served (Host and Origin checks, a per-run token for every change, size limits, a strict content security policy).

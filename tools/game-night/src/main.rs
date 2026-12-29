@@ -2,6 +2,7 @@
 #![cfg_attr(all(windows, not(debug_assertions)), windows_subsystem = "windows")]
 
 mod app;
+mod ask;
 mod catalog;
 mod config;
 mod detect;
@@ -26,6 +27,7 @@ use std::sync::Arc;
 const HELP: &str = "Game Night - pick what to play tonight
 
 USAGE: gamenight [options]
+       gamenight ask WHAT [NAME=VALUE ...]   everything the page does, as JSON (gamenight ask --help)
 
   --browser          open in your web browser instead of its own window
   --headless         only run the server (open http://127.0.0.1:<port>/ yourself)
@@ -44,8 +46,9 @@ fn arg(args: &[String], name: &str) -> Option<String> {
 
 fn main() {
     let args: Vec<String> = std::env::args().skip(1).collect();
+    let asks = args.first().is_some_and(|a| a == "ask");
     if args.iter().any(|a| a == "--help" || a == "-h") {
-        println!("{HELP}");
+        println!("{}", if asks { ask::HELP } else { HELP });
         return;
     }
     if args.iter().any(|a| a == "--version" || a == "-V") {
@@ -55,6 +58,16 @@ fn main() {
     let data = config::data_dir(arg(&args, "--data-dir").as_deref());
     let app = Arc::new(app::App::new(data));
     let port: u16 = arg(&args, "--port").and_then(|p| p.parse().ok()).unwrap_or(app.settings().port);
+    if asks {
+        match ask::run(&args[1..], &app, port) {
+            Ok(v) => println!("{}", serde_json::to_string_pretty(&v).unwrap_or_default()),
+            Err(e) => {
+                eprintln!("gamenight: {e}");
+                std::process::exit(1);
+            }
+        }
+        return;
+    }
     let headless = args.iter().any(|a| a == "--headless");
     let browser = args.iter().any(|a| a == "--browser") || !cfg!(feature = "window");
 

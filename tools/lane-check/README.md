@@ -73,6 +73,7 @@ Double-click `lane-check.exe`, or from a terminal:
 cargo build --release
 target\release\lane-check ui                # opens the window (http://127.0.0.1:8790)
 target\release\lane-check status            # League client and phase; Deadlock installed, running
+target\release\lane-check deadlock heroes   # what the window shows, as JSON; also `league`, see lane-check help
 target\release\lane-check autostart on      # start at sign-in, no window
 target\release\lane-check autostart off
 ```

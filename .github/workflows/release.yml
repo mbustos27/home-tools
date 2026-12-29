@@ -100,7 +100,7 @@ jobs:
           cargo build --release --locked --manifest-path setup/Cargo.toml --target-dir target
           if ($LASTEXITCODE -ne 0) { exit 1 }
           Copy-Item target/release/home-tools-setup.exe dist/home-tools-app.exe -Force
-          Copy-Item README.md, LICENSE, CHANGELOG.md dist
+          Copy-Item README.md, CLAUDE_SETUP.md, LICENSE, CHANGELOG.md dist
           $missing = ./dist/home-tools.exe list | Select-String 'not in this folder'
           if ($missing) { Write-Error "missing: $missing"; exit 1 }
           Rename-Item dist $name

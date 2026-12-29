@@ -219,7 +219,7 @@ fn run(args: &Args, quiet: bool) -> Result<(), String> {
                 return Ok(());
             };
             if win::ask(&format!("Update Home Tools to {v}?")) {
-                update::start(&update::fetch(|_, _| {})?, &p)?;
+                update::start(&update::fetch(&p, |_, _| {})?, &p)?;
             }
             return Ok(());
         }
@@ -566,11 +566,11 @@ impl App {
                 });
             }
             "fetch" => {
-                let px = self.proxy.clone();
+                let (p, px) = (self.p.clone(), self.proxy.clone());
                 std::thread::spawn(move || {
                     let mut last = 0;
                     let said = px.clone();
-                    let got = update::fetch(|n, all| {
+                    let got = update::fetch(&p, |n, all| {
                         // A few hundred steps are enough for the bar.
                         if n - last > all / 300 || n == all {
                             last = n;

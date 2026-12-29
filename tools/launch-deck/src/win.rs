@@ -57,9 +57,16 @@ fn send(s: Signal) {
 
 /// A program with a window has no console: borrow the one it was typed in, so what a command says is seen there.
 pub fn use_callers_console() {
+    use windows::Win32::Foundation::{HANDLE, HANDLE_FLAG_INHERIT, HANDLE_FLAGS, SetHandleInformation};
     use windows::Win32::System::Console::{ATTACH_PARENT_PROCESS, AttachConsole};
     unsafe {
         let _ = AttachConsole(ATTACH_PARENT_PROCESS);
+        // A tool started from here must not hold the caller's pipe, or the caller waits until that tool closes.
+        // PowerShell hands down more pipes than the three standard ones, so every handle this program was given counts.
+        // Handles are small multiples of four, and a number that is not one is refused.
+        for n in 1..4096usize {
+            let _ = SetHandleInformation(HANDLE((n * 4) as *mut _), HANDLE_FLAG_INHERIT.0, HANDLE_FLAGS(0));
+        }
     }
 }
 

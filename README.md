@@ -8,7 +8,7 @@
 
 <a href="../../releases/latest/download/home-tools-setup.exe"><img alt="Download for Windows" src="docs/images/download.svg"></a>
 
-<sub>Windows 10 and 11 · [See every tool](#find-a-tool) · [How to install](#install)</sub>
+<sub>Windows 10 and 11 · [See every tool](#find-a-tool) · [How to install](#install) · [Set up with Claude](#set-up-with-claude)</sub>
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/images/home-dark.webp">
@@ -77,6 +77,16 @@ It needs no administrator rights.
   `--no-start-menu` or `--desktop`.
 
 </details>
+
+### Set up with Claude
+
+If you use [Claude Code](https://claude.com/claude-code), it can install the tools, set them up with you and run them when you ask: “what can I still spend this week”, “pick a game for two”, “what is filling drive C”. Paste this into it:
+
+```
+Read https://raw.githubusercontent.com/mbustos27/home-tools/main/CLAUDE_SETUP.md and set up Home Tools for me.
+```
+
+[What Claude reads](CLAUDE_SETUP.md) lists the commands of every tool, and what stays yours to do: keys, passwords and wiping a drive. The tools work the same without Claude.
 
 ## Every day
 

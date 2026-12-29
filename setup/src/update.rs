@@ -95,10 +95,24 @@ fn list_now() -> Result<String, String> {
     Ok(String::from_utf8_lossy(&b).into_owned())
 }
 
+/// The oldest version among the installed tools.
+fn had(p: &Places) -> Result<String, String> {
+    let rec = engine::record(&p.dir).ok_or("Home Tools is not installed in this folder.")?;
+    Ok(rec.oldest(&rec.choice.tools).unwrap_or(engine::VERSION).to_string())
+}
+
+/// The version and checksum to download. For a minute or two after a release, GitHub can still name the one before it.
+fn wanted(p: &Places, list: &str) -> Result<(String, String), String> {
+    let (version, sum) = read(list)?;
+    if !newer(&version, &had(p)?) {
+        return Err("GitHub does not offer the new version yet. Try again in a few minutes. Nothing was changed.".into());
+    }
+    Ok((version, sum))
+}
+
 /// The version to update to, if there is one. Asks at most once a day unless `fresh`; after a failure, again in an hour.
 fn look(p: &Places, fresh: bool, now: u64, list: impl FnOnce() -> Result<String, String>) -> Result<Option<String>, String> {
-    let rec = engine::record(&p.dir).ok_or("Home Tools is not installed in this folder.")?;
-    let had = rec.oldest(&rec.choice.tools).unwrap_or(engine::VERSION).to_string();
+    let had = had(p)?;
     let mut k = kept(p);
     if !fresh && k.off {
         return Ok(None);
@@ -149,8 +163,8 @@ pub fn offer(p: &Places) {
 }
 
 /// Downloads the newest installer and compares it with the release's checksum. `step` hears the bytes so far and in all.
-pub fn fetch(step: impl FnMut(u64, u64)) -> Result<PathBuf, String> {
-    let (version, sum) = read(&list_now()?)?;
+pub fn fetch(p: &Places, step: impl FnMut(u64, u64)) -> Result<PathBuf, String> {
+    let (version, sum) = wanted(p, &list_now()?)?;
     let b = win::download(&format!("{}/download/v{version}/{SETUP}", site()), 1 << 29, step)?;
     if win::sha256(&b) != sum {
         return Err("The download is not the file GitHub lists, so it was not opened. Nothing was changed.".into());
@@ -233,6 +247,16 @@ mod tests {
         assert_eq!(look(&f.p, true, u, get(Err("offline"))), Err("offline".into()));
         assert_eq!(look(&f.p, true, u, get(Ok(engine::VERSION))), Ok(None));
         assert!(kept(&f.p).off, "looking does not turn it on");
+    }
+
+    #[test]
+    fn an_update_never_installs_the_version_before() {
+        let f = Fx::new("before");
+        f.installed();
+        assert_eq!(wanted(&f.p, &list("99.0.0")).unwrap().0, "99.0.0");
+        for old in ["0.0.1", engine::VERSION] {
+            assert!(wanted(&f.p, &list(old)).unwrap_err().contains("yet"), "{old}");
+        }
     }
 
     #[test]

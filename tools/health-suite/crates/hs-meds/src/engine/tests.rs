@@ -86,6 +86,14 @@ fn toast_and_window_both_pressed_log_one_dose_in_either_order() {
 }
 
 #[test]
+fn a_dose_logged_the_evening_before_leaves_the_day_after_at_its_own_time() {
+    let mut c = core();
+    let id = c.add_med(&times("Med A", &[(8, 0)]), at(9, 0)).unwrap();
+    let l = c.log(id, Kind::Taken, None, None, at(23, 0), &mut FakeNotifier::default()).unwrap();
+    assert!(l.text.starts_with("Logged Med A, 11:00 PM. Next: ") && l.text.ends_with(" 8:00 AM."), "{}", l.text);
+}
+
+#[test]
 fn snooze_then_taken_and_taken_then_a_late_snooze() {
     // snooze first: the toast leaves, comes back after 10 minutes, then Taken closes it
     let mut c = core();

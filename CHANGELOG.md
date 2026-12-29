@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.9.0
+
+- **Claude can set up and run every tool.** Give Claude Code [CLAUDE_SETUP.md](CLAUDE_SETUP.md) and it installs the tools you want, helps
+  you fill them in, and runs them when you ask. Nothing changes if you do not use Claude.
+- **Game Night has commands.** `gamenight ask` does everything its window does, such as `gamenight ask pick where=couch n=2`.
+- **Lane Check has commands** for Deadlock's heroes, items and players, and for League of Legends while the game client runs.
+- **Shop Hub: gift plans can be saved** from the command line: `shop gift plan save`.
+- **Medication Reminders:** after a dose was logged ahead of its time, "Next" showed the current time instead of the scheduled one.
+- **Launch Deck:** `launch-deck start` called by another program came back only when the started tool was closed.
+- **Updates:** in the first minutes after a release, GitHub can still name the version before it. The updater no longer downloads that one.
+
 ## 0.8.1
 
 - **Updates come to you.** Once a day Home Tools asks GitHub for its newest version. Launch Deck then says that it is available, or the
