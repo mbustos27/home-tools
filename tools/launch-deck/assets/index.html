@@ -26,6 +26,11 @@ input { flex: 1; min-width: 0; border: 0; outline: 0; background: none; color: v
 input::placeholder { color: var(--muted); }
 #note { padding: 9px 18px; background: var(--accent-soft); border-bottom: 1px solid var(--border); font-size: 14px; user-select: text; }
 #note:empty { display: none; }
+#new { display: flex; align-items: center; gap: 12px; padding: 8px 12px 8px 18px; background: var(--accent-soft); border-bottom: 1px solid var(--border); font-size: 14px; font-weight: 600; }
+#new[hidden] { display: none; }
+#new span { flex: 1; }
+#new button { font: inherit; color: var(--accent-ink); background: var(--accent); border: 1px solid var(--accent); border-radius: 999px; padding: 4px 16px; min-height: 30px; }
+#new button:hover { filter: brightness(1.08); }
 #list { flex: 1; overflow-y: auto; margin: 0; padding: 8px; list-style: none; scrollbar-width: thin; scrollbar-color: var(--border) transparent; scroll-padding: 8px; }
 li { display: grid; grid-template-columns: 32px minmax(0, 1fr) auto; gap: 0 12px; align-items: center; height: 50px; padding: 0 12px; border-radius: 14px; }
 li[aria-selected=true] { background: var(--surface-2); box-shadow: inset 0 0 0 1.5px var(--edge); }
@@ -66,6 +71,7 @@ kbd { font: 600 12px system-ui, "Segoe UI", sans-serif; background: var(--surfac
   <input id="q" type="text" placeholder="Tool, app, game or folder" spellcheck="false" autocomplete="off" role="combobox" aria-expanded="true" aria-controls="list" aria-label="Search">
 </div>
 <div id="note" role="status"></div>
+<div id="new" role="status" hidden><span></span><button type="button" tabindex="-1">Update</button></div>
 <ul id="list" role="listbox" aria-label="Results"></ul>
 <div id="up" role="group" aria-label="Running tools" hidden></div>
 <footer><span><kbd>Enter</kbd> open</span><span><kbd>Esc</kbd> <span id="esc">hide</span></span><span id="shut"><kbd>Ctrl</kbd> <kbd>W</kbd> close</span><span id="again"><kbd>Ctrl</kbd> <kbd>R</kbd> restart</span><span id="fold"><kbd>Ctrl</kbd> <kbd>Enter</kbd> folder</span><span id="key"></span></footer>
@@ -143,9 +149,11 @@ window.deck = {
     }
   },
   icons(m) { pics = m; draw(at); },
+  newer(v) { $('new').hidden = !v; if (v) $('new').firstChild.textContent = 'Home Tools ' + v + ' is available'; },
   note(t) { $('note').textContent = t; },
   opened(key) { q.value = ''; shownFor = '\0'; waiting = null; $('esc').textContent = 'hide'; $('key').textContent = key; q.focus(); },
 };
+$('new').lastChild.onclick = () => say({ t: 'update' });
 q.oninput = () => { $('esc').textContent = q.value ? 'clear' : 'hide'; say({ t: 'q', q: q.value }); };
 addEventListener('keydown', (e) => {
   const page = 7, move = { ArrowDown: 1, ArrowUp: -1, PageDown: page, PageUp: -page }[e.key];

@@ -9,6 +9,7 @@ mod items;
 mod rank;
 mod start;
 mod today;
+mod update;
 mod win;
 
 use config::Config;
@@ -41,6 +42,8 @@ pub enum Msg {
     /// It runs; this part of its page is wanted.
     Started(usize, String),
     Today(Vec<today::Row>),
+    /// The newer version of Home Tools, if there is one.
+    Newer(Option<String>),
     Failed(usize, String),
     Closed(Vec<(String, Result<(), String>)>),
     Restarted(Vec<(usize, Result<(), String>)>),
@@ -59,6 +62,8 @@ struct Deck {
     restarting: HashSet<usize>,
     outdated: HashSet<usize>,
     today: Vec<today::Row>,
+    newer: Option<String>,
+    asked: Option<Instant>,
     /// Every Today row, not only the soonest.
     all_today: bool,
     query: String,
@@ -101,6 +106,7 @@ impl Deck {
                     Target::Tool(t) if self.running.contains(&t) && self.outdated.contains(&t) => "update ready",
                     Target::Tool(t) if self.running.contains(&t) => "running",
                     Target::Startup => if win::starts_with_windows() { "on" } else { "off" },
+                    Target::Updates if self.newer.is_some() => "new version",
                     _ => "",
                 };
                 json!({"id": it.id, "kind": it.kind.label(), "name": it.name, "about": it.about, "state": state, "folder": it.folder.is_some()})
@@ -203,6 +209,28 @@ impl Deck {
         }
     }
 
+    /// Asks the package's own program, which asks GitHub once a day. Outside the package there is none, and nothing is asked.
+    fn ask_newer(&mut self) {
+        if let Some(app) = update::app()
+            && self.asked.is_none_or(|t| t.elapsed() > STALE)
+        {
+            self.asked = Some(Instant::now());
+            let proxy = self.proxy.clone();
+            std::thread::spawn(move || proxy.send_event(Msg::Newer(update::newer(&app))));
+        }
+    }
+
+    fn update(&mut self, now: bool) {
+        self.asked = None; // the switch or the version may be another one afterwards
+        match update::app()
+            .ok_or("Home Tools is not installed here.".into())
+            .and_then(|a| update::open(&a, now))
+        {
+            Ok(()) => self.hide(),
+            Err(e) => self.note(&e),
+        }
+    }
+
     fn show(&mut self) {
         if self.shown {
             self.window.set_focus();
@@ -236,6 +264,7 @@ impl Deck {
         }
         self.look_for_running();
         self.ask_today();
+        self.ask_newer();
         if self.loaded.is_none_or(|t| t.elapsed() > STALE) {
             self.load();
         }
@@ -428,6 +457,7 @@ impl Deck {
                 });
                 self.rows();
             }
+            Target::Updates => self.update(false),
             Target::Reload => self.reload(),
             Target::Quit => return false,
             Target::Tool(n) => self.start(n, String::new()),
@@ -464,6 +494,7 @@ impl Deck {
             }
             Some("restart updated") => self.restart(self.outdated.iter().copied().collect()),
             Some("close all") => self.close_all(),
+            Some("update") => self.update(true),
             Some("hide") => self.hide(),
             _ => {}
         }
@@ -507,6 +538,11 @@ impl Deck {
                     self.today = rows;
                     self.rows();
                 }
+            }
+            Msg::Newer(v) => {
+                self.js("newer", json!(v));
+                self.newer = v;
+                self.rows();
             }
             Msg::Started(n, part) => {
                 self.starting.remove(&n);
@@ -665,6 +701,8 @@ fn main() {
         restarting: HashSet::new(),
         outdated: HashSet::new(),
         today: vec![],
+        newer: None,
+        asked: None,
         all_today: false,
         query: String::new(),
         note: wrong.unwrap_or_default(),

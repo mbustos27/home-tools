@@ -27,6 +27,9 @@ ended after 3 seconds; one whose window still asks something is left open. A too
 
 A tool that was rebuilt while it ran shows "update ready", and a button at the bottom restarts every such tool.
 
+Installed with Home Tools, it says above the list when a new version of the package is available, with a button that updates it.
+Type "update" to look for one, or to turn the daily look off. Outside that package nothing is asked.
+
 A click anywhere else also closes the launcher. The tray icon has Open, Settings file, Start with Windows and Quit.
 Type "start with" for the same switch as a row; it shows whether it is on.
 While a full-screen game or video is in front, the shortcut does nothing (`quiet_in_full_screen`).

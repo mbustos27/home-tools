@@ -96,6 +96,9 @@ kbd { display: inline-block; font: 600 17px system-ui, "Segoe UI", sans-serif; b
 .keys { margin-top: 16px; font-size: 17px; }
 .note { margin-top: 14px; padding: 10px 14px; border-radius: 12px; background: var(--accent-soft); font-size: 13.5px; text-align: left; max-height: 110px; overflow: auto; user-select: text; }
 .note p + p { margin-top: 6px; }
+progress { appearance: none; width: 340px; height: 10px; margin-top: 18px; border: 0; border-radius: 5px; overflow: hidden; background: var(--surface-2); }
+progress::-webkit-progress-bar { background: var(--surface-2); }
+progress::-webkit-progress-value { background: var(--accent); border-radius: 5px; }
 .small-window main { padding-bottom: 40px; }
 @media (prefers-reduced-motion: reduce) { *, *::before { animation: none !important; transition: none !important; } }
 @media (forced-colors: active) { .t.off { opacity: .35; } .btn, .tool { border-color: ButtonText; } }
@@ -129,12 +132,28 @@ kbd { display: inline-block; font: 600 17px system-ui, "Segoe UI", sans-serif; b
       <label><input type="checkbox" id="desktop"> <span id="desktop-t">Put Launch Deck on the desktop</span></label>
       <label id="l-start"><input type="checkbox" id="startup-2"> Start Launch Deck with Windows</label>
       <p class="small muted" id="other" hidden></p>
+      <label><input type="checkbox" id="updates"> Look for a new version once a day</label>
     </div>
     <h2>Folder</h2>
     <p><span class="path" id="l-dir"></span> <button type="button" class="link" id="pick">Change</button></p>
     </div>
   </div>
   <div class="bar"><span class="small muted" id="count" role="status"></span><div class="row"><button type="button" class="btn" id="all"></button><button type="button" class="btn" id="back">Back</button><button type="button" class="btn go" id="install-2">Install</button></div></div>
+</section>
+
+<section id="update" class="mid" hidden>
+  <h1 tabindex="-1" id="u-h"></h1>
+  <p class="muted" id="u-what" role="status"></p>
+  <div class="row"><button type="button" class="btn" id="u-close">Close</button><button type="button" class="btn go" id="u-go">Update</button></div>
+  <label class="start" style="margin-top:26px"><input type="checkbox" id="updates-1"> <span>Look for a new version once a day</span></label>
+  <p class="small muted" style="margin-top:6px">It asks GitHub which version is the newest. Nothing about you or your tools is sent.</p>
+</section>
+
+<section id="fetching" class="mid" hidden>
+  <h1 tabindex="-1">Downloading the update</h1>
+  <p class="muted" id="g-now">Asking GitHub</p>
+  <progress id="g-bar" max="1" aria-label="Download"></progress>
+  <div class="row"><button type="button" class="btn" id="g-stop">Cancel</button></div>
 </section>
 
 <section id="working" class="mid" hidden>
@@ -283,6 +302,15 @@ function draw() {
     $("desktop").closest("label").hidden = !deck() && n !== 1;
     for (const c of $("groups").querySelectorAll("input")) c.checked = s.tools[c.value].on;
   }
+  if (screen === "update") {
+    house(190, "on");
+    const v = s.newest, asked = "newest" in s;
+    $("u-h").textContent = v ? "Home Tools " + v + " is available" : asked && !s.wrong ? "Home Tools is up to date" : "Home Tools " + s.old;
+    $("u-what").textContent = s.wrong || (v ? "Version " + s.old + " is installed. An update keeps your data and settings." : asked ? "Version " + s.old + " is the newest." : "Looking for a newer version");
+    $("u-go").textContent = v ? "Update" : "Look again";
+    $("u-go").hidden = !v && !s.wrong;
+    $("u-close").textContent = v ? "Not now" : "Close";
+  }
   if (screen === "remove") {
     house(190, "on");
     $("r-h").textContent = "Remove " + (n === all() && n > 1 ? "Home Tools" : n === 1 ? chosen()[0].name : one(n, "tool", "tools")) + "?";
@@ -292,6 +320,7 @@ function draw() {
   for (const id of ["install", "install-2"]) { $(id).textContent = removing() ? "Next" : verb(); $(id).disabled = !n; }
   for (const id of ["startup-1", "startup-2"]) $(id).checked = s.startup;
   $("menu").checked = s.menu;
+  $("updates").checked = $("updates-1").checked = s.updates;
   $("desktop").checked = $("desktop-1").checked = s.desktop;
 }
 
@@ -339,13 +368,21 @@ function groups() {
 }
 
 function install(close = false) {
-  send("install", { close, choice: { tools: chosen().map((t) => t.id), menu: s.menu, desktop: s.desktop, startup: s.startup } });
+  send("install", { close, updates: s.updates, choice: { tools: chosen().map((t) => t.id), menu: s.menu, desktop: s.desktop, startup: s.startup } });
   [queue, after] = [[], null];
   go("working");
   $("k-h").textContent = s.old && newer(s.version, s.old) > 0 ? "Updating" : "Installing";
   $("k-now").textContent = "Unpacking";
   house(236, "work");
   wait();
+}
+function look() { delete s.newest; delete s.wrong; draw(); send("look"); }
+function fetchIt() {
+  go("fetching");
+  house(190, "on");
+  $("g-now").textContent = "Asking GitHub";
+  $("g-bar").removeAttribute("value");
+  send("fetch");
 }
 function remove(close = false) {
   send("uninstall", { close, tools: chosen().map((t) => t.id) });
@@ -382,7 +419,7 @@ function done(v) {
   house(196, "lit");
   $("d-h").textContent = was && newer(s.version, was) > 0 ? "Updated to " + s.version : (only ? only.name : "Home Tools") + " is ready";
   $("d-keys").hidden = !deck() || v.deckKept;
-  $("d-what").textContent = deck() && !v.deckKept ? "Open Launch Deck once. After that, these keys open your tools from anywhere:"
+  $("d-what").textContent = v.deckRan ? "Launch Deck is running again." + (v.deckKept ? "" : " These keys open your tools:") : deck() && !v.deckKept ? "Open Launch Deck once. After that, these keys open your tools from anywhere:"
     : only && started ? "Find it in Launch Deck" + (s.menu ? " and in the Start menu." : ".")
     : only && s.menu ? "It is in the Start menu, in the Home Tools folder."
     : s.menu ? "The tools are in the Start menu, in the Home Tools folder." : "The tools are in " + s.dir + ".";
@@ -400,10 +437,19 @@ window.setup = { show(v) {
     if (single()) s.desktop = false;
     groups();
     pills();
-    $("bar-name").textContent = v.screen === "opening" ? "Home Tools" : v.screen === "remove" ? "Home Tools " + (s.old || "") : "Home Tools setup " + s.version;
+    $("bar-name").textContent = v.screen === "opening" ? "Home Tools" : v.screen === "remove" || v.screen === "update" ? "Home Tools " + (s.old || "") : "Home Tools setup " + s.version;
     document.body.classList.toggle("small-window", v.screen === "opening");
     go(v.screen);
+    if (v.screen === "update") v.auto ? fetchIt() : look();
+    else if (v.auto) install();
     if (v.screen === "opening") { house(0, "on"); $("o-h").textContent = "Opening " + v.opening; $("o-icons").replaceChildren(...icons([v.opening])); }
+    return;
+  }
+  if ("newest" in v) { Object.assign(s, { wrong: "" }, v); draw(); return $("u-go").hidden || $("u-go").focus(); }
+  if ("got" in v) {
+    if (screen !== "fetching") return;
+    $("g-now").textContent = Math.round(v.got / 1e6) + (v.all ? " of " + Math.round(v.all / 1e6) : "") + " MB";
+    if (v.all) $("g-bar").value = v.got / v.all;
     return;
   }
   if (v.step) { queue.push(v.step); return soon(); }
@@ -441,10 +487,13 @@ $("menu").onchange = (e) => { s.menu = e.target.checked; };
 $("desktop").onchange = $("desktop-1").onchange = (e) => { s.desktop = e.target.checked; };
 $("startup-1").onchange = $("startup-2").onchange = (e) => { s.startup = e.target.checked; draw(); };
 $("d-open").onclick = () => send("open", s.opens);
-$("f-again").onclick = () => go(s.screen);
+$("f-again").onclick = () => s.screen === "update" ? fetchIt() : go(s.screen);
+$("u-go").onclick = () => s.newest ? fetchIt() : look();
+$("updates").onchange = (e) => { s.updates = e.target.checked; draw(); };
+$("updates-1").onchange = (e) => { s.updates = e.target.checked; send("updates", { on: s.updates }); };
 $("r-go").onclick = () => remove();
 $("r-choose").onclick = () => go("list");
-for (const id of ["x", "d-close", "f-close", "r-keep", "v-close"]) $(id).onclick = () => send("quit");
+for (const id of ["x", "d-close", "f-close", "r-keep", "v-close", "u-close", "g-stop"]) $(id).onclick = () => send("quit");
 $("min").onclick = () => send("min");
 $("top").addEventListener("mousedown", (e) => { if (e.button === 0 && !e.target.closest("button")) send("drag"); });
 addEventListener("keydown", (e) => {

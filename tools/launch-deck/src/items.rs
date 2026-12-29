@@ -34,6 +34,8 @@ pub enum Target {
     CloseAll,
     /// Turns starting with Windows on or off.
     Startup,
+    /// The window of the package this program came in, which looks for a newer version.
+    Updates,
     Reload,
     Settings,
     Quit,
@@ -100,12 +102,21 @@ pub fn commands() -> Vec<Item> {
             "Starts launch-deck at sign-in, so its shortcut always works",
             Target::Startup,
         ),
+        (
+            "Update Home Tools",
+            "Looks for a new version, and turns the daily look on or off",
+            Target::Updates,
+        ),
         ("Quit launch-deck", "Closes it until it is started again", Target::Quit),
     ]
     .into_iter()
+    // Only with the package it belongs to.
+    .filter(|(_, _, t)| *t != Target::Updates || crate::update::app().is_some())
     .map(|(n, a, t)| {
         let words = if t == Target::Startup {
             "launch-deck startup autostart boot login"
+        } else if t == Target::Updates {
+            "launch-deck version upgrade check"
         } else {
             "launch-deck"
         };

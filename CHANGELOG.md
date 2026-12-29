@@ -1,7 +1,11 @@
 # Changelog
 
-## 0.8.0
+## 0.8.1
 
+- **Updates come to you.** Once a day Home Tools asks GitHub for its newest version. Launch Deck then says that it is available, or the
+  window of a tool when Launch Deck does not run. **Update** downloads the installer, compares it with the release's checksum and installs
+  it. The request says nothing about you or your tools, and the check can be turned off: while installing, from Launch Deck by typing
+  "update", or with **Stop checking**.
 - **Shop Hub: one Deadlines list.** Return windows and warranties from your orders stand with trials, renewals and bills from email, each
   return once. Marking one done marks the other too.
 - **Email deadlines close by themselves** when a return, trial or renewal date has passed, or when a later email says the bill was

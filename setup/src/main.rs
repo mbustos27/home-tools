@@ -7,6 +7,7 @@ mod catalog;
 mod engine;
 mod open;
 mod shell;
+mod update;
 mod win;
 
 use engine::{Choice, Pack, Places};
@@ -27,11 +28,15 @@ const HELP: &str = "home-tools-setup.exe               install or update in a wi
   --tools NAME,NAME                only these (budget-peek, shop-hub, ...)
   --profile NAME                   Launch Deck and one group: everyday, games, drives
   --no-start-menu  --desktop  --no-startup
+  --no-updates                     do not look for a newer version once a day
   --try FOLDER                     keep everything inside FOLDER, to look around
 
 home-tools-app.exe                 the installed copy
   open NAME                        open a tool
   page ADDRESS                     show the page of a running tool
+  update                           look for a newer version now, and update to it
+  update --check                   print the newer version, if there is one; asks GitHub once a day
+  update --on | --off              the daily look
   uninstall [--quiet] [--tools ..] remove the tools; their data stays";
 
 enum Msg {
@@ -39,6 +44,8 @@ enum Msg {
     Step(String),
     Show(Value),
     Opened(Result<(), String>),
+    /// The new installer is downloaded.
+    Fetched(PathBuf),
 }
 
 /// What the window is for.
@@ -47,6 +54,8 @@ enum Job {
     Uninstall,
     /// A tool that takes a while to open.
     Opening(String),
+    /// A newer version. True: the download starts at once.
+    Update(bool),
 }
 
 struct Args(Vec<String>);
@@ -103,7 +112,7 @@ fn sweep() {
                 .and_then(|n| n.strip_suffix(end))
                 .is_some_and(|n| !n.is_empty() && n.chars().all(|c| c.is_ascii_digit()))
         };
-        if ours("home-tools-setup-", "") {
+        if ours("home-tools-setup-", "") || ours("home-tools-update-", "") {
             let _ = std::fs::remove_dir_all(e.path());
         } else if ours("home-tools-removed-", ".exe") || ours("home-tools-open-", ".txt") {
             let _ = std::fs::remove_file(e.path());
@@ -116,6 +125,9 @@ fn run(args: &Args, quiet: bool) -> Result<(), String> {
     let me = std::env::current_exe().map_err(|e| e.to_string())?;
     let here = me.parent().unwrap_or(Path::new(".")).to_path_buf();
     let first = args.0.first().map(String::as_str).unwrap_or("");
+    if let Some(pid) = args.after("--after") {
+        win::wait_for(pid.parse().unwrap_or(0));
+    }
     let mut p = match args.after("--try") {
         Some(d) => Places::scratch(&std::path::absolute(d).map_err(|e| e.to_string())?),
         None => Places::real(),
@@ -182,19 +194,34 @@ fn run(args: &Args, quiet: bool) -> Result<(), String> {
     }
     let pack = engine::payload(&me).map(Pack::read).transpose()?.map(Box::new);
     if pack.is_none() {
-        // The installed copy works on the folder it is in. Its scratch places are around that folder.
         if engine::record(&here).is_some() {
-            let around = here
-                .parent()
-                .map(Places::scratch)
-                .filter(|s| win::read_text(&s.key, "InstallLocation").is_some());
-            p = Places {
-                dir: here,
-                ..around.unwrap_or(p)
-            };
+            p = Places::around(&here, p);
         }
         if engine::record(&p.dir).is_none() {
             return Err("This program shows the tools' windows. Run home-tools.exe start in this folder, or install Home Tools with home-tools-setup.exe.".into());
+        }
+        if first == "update" {
+            if args.has("--on") || args.has("--off") {
+                return update::turn(&p, args.has("--on"));
+            }
+            if args.has("--check") {
+                if let Some(v) = update::daily(&p) {
+                    println!("{v}");
+                }
+                return Ok(());
+            }
+            if win_can_open() {
+                return window(Job::Update(args.has("--now")), p, me);
+            }
+            // Without a page to show, a question and the installer's own words.
+            let Some(v) = update::ask(&p)? else {
+                win::say("This is the newest version of Home Tools.", false);
+                return Ok(());
+            };
+            if win::ask(&format!("Update Home Tools to {v}?")) {
+                update::start(&update::fetch(|_, _| {})?, &p)?;
+            }
+            return Ok(());
         }
         if quiet || first == "uninstall" && !win_can_open() {
             let had = engine::record(&p.dir).map(|r| r.choice.tools).unwrap_or_default();
@@ -227,12 +254,16 @@ fn run(args: &Args, quiet: bool) -> Result<(), String> {
             return Ok(());
         }
         let done = engine::install(&mut pack.expect("checked above"), &me, &p, &c, |_| {})?;
+        if args.has("--no-updates") {
+            update::turn(&p, false)?;
+        }
         done.notes.iter().for_each(|n| eprintln!("{n}"));
         if !quiet {
             win::say("Home Tools is installed. The tools are in the Start menu.", false);
         }
         return Ok(());
     }
+    AUTO.with(|a| a.set(args.has("--update") && engine::record(&p.dir).is_some()));
     window(Job::Setup(pack, c), p, me)
 }
 
@@ -252,6 +283,7 @@ fn open_tool(folder: &str, dir: &Path) -> Result<(), String> {
     if own_window && up && win::front_by_title(&name) {
         return Ok(());
     }
+    let places = Places::around(dir, Places::real());
     if l.port.is_some() && (!own_window || up) {
         if win_can_open() {
             let icon = dir.join("icons").join(format!("{folder}.ico"));
@@ -276,15 +308,20 @@ fn open_tool(folder: &str, dir: &Path) -> Result<(), String> {
     // A second start of a tool with its own window: the tool brings its window forward itself.
     std::thread::spawn(move || tx.send(open::open(&n, &l, &d).map(|_| ())));
     if let Ok(r) = rx.recv_timeout(Duration::from_millis(1500)) {
+        if r.is_ok() && folder != catalog::LAUNCHER {
+            update::offer(&places);
+        }
         return r;
     }
     if !win_can_open() {
         return rx.recv().map_err(|e| e.to_string())?;
     }
     OPENING.with(|o| *o.borrow_mut() = Some(rx));
-    window(Job::Opening(name), Places::real(), dir.join(engine::APP))
+    window(Job::Opening(name), places, dir.join(engine::APP))
 }
 
+// The installer was started by an update: it begins at once.
+thread_local!(static AUTO: std::cell::Cell<bool> = const { std::cell::Cell::new(false) });
 thread_local!(static OPENING: std::cell::RefCell<Option<std::sync::mpsc::Receiver<Result<(), String>>>> = const { std::cell::RefCell::new(None) });
 
 fn start_state(job: &Job, p: &Places) -> Value {
@@ -312,7 +349,9 @@ fn start_state(job: &Job, p: &Places) -> Value {
         .map(|t| json!({ "id": t.folder, "name": t.name, "about": t.about, "group": names(&t.group), "bytes": sizes.get(&t.folder), "offer": offers.contains(&t.folder), "on": choice.tools.contains(&t.folder) }))
         .collect();
     let mut state = json!({
-        "screen": match job { Job::Setup(..) => "welcome", Job::Uninstall => "remove", Job::Opening(_) => "opening" },
+        "screen": match job { Job::Setup(..) => "welcome", Job::Uninstall => "remove", Job::Opening(_) => "opening", Job::Update(_) => "update" },
+        "auto": AUTO.with(|a| a.get()) || matches!(job, Job::Update(true)),
+        "updates": !update::kept(p).off,
         "opening": if let Job::Opening(n) = job { n } else { "" },
         "version": engine::VERSION,
         "tools": tools,
@@ -348,6 +387,9 @@ struct App {
     proxy: EventLoopProxy<Msg>,
     /// Files are being moved: the window stays open.
     busy: bool,
+    /// Started by an update: Launch Deck is closed for it without a question, and started again.
+    auto: bool,
+    deck_ran: bool,
 }
 
 fn window(job: Job, p: Places, me: PathBuf) -> Result<(), String> {
@@ -404,6 +446,8 @@ fn window(job: Job, p: Places, me: PathBuf) -> Result<(), String> {
         pack,
         proxy,
         busy: false,
+        auto: AUTO.with(|a| a.get()),
+        deck_ran: false,
     };
     let mut web = Some((page, web));
     events.run(move |e, _, flow| {
@@ -429,8 +473,19 @@ fn window(job: Job, p: Places, me: PathBuf) -> Result<(), String> {
             Event::UserEvent(Msg::Show(v)) => {
                 app.busy = false;
                 show(&v);
+                if std::mem::take(&mut app.deck_ran) {
+                    let deck = app.p.dir.join(catalog::exe(catalog::LAUNCHER));
+                    let _ = std::process::Command::new(deck).arg("--hidden").spawn();
+                }
             }
+            Event::UserEvent(Msg::Fetched(setup)) => match update::start(&setup, &app.p) {
+                Ok(()) => quit = Some(0),
+                Err(e) => show(&json!({ "screen": "failed", "why": e })),
+            },
             Event::UserEvent(Msg::Opened(r)) => {
+                if r.is_ok() {
+                    update::offer(&app.p);
+                }
                 if let Err(e) = &r {
                     app.window.set_visible(false);
                     win::say(e, true);
@@ -470,11 +525,19 @@ impl App {
                     Ok(c) => c,
                     Err(e) => return failed(e.to_string()),
                 };
+                self.deck_ran |= self.auto && engine::deck_runs(&self.p.dir);
                 if let Some(ask) = self.ask_to_close(v, &self.offers) {
                     return Some(ask);
                 }
+                if let Some(on) = v["updates"].as_bool()
+                    && on == update::kept(&self.p).off
+                    && let Err(e) = update::turn(&self.p, on)
+                {
+                    return failed(e);
+                }
                 let mut pack = self.pack.take()?;
                 self.busy = true;
+                let ran = self.deck_ran;
                 let (p, me, px, bytes) = (self.p.clone(), self.me.clone(), self.proxy.clone(), engine::payload(&self.me));
                 self.pack = bytes.and_then(|b| Pack::read(b).ok()).map(Box::new); // for another try
                 std::thread::spawn(move || {
@@ -483,9 +546,41 @@ impl App {
                     };
                     let done = engine::install(&mut pack, &me, &p, &c, step);
                     let _ = px.send_event(Msg::Show(match done {
-                        Ok(d) => json!({ "screen": "done", "deckKept": d.deck_kept, "notes": d.notes }),
+                        Ok(d) => json!({ "screen": "done", "deckKept": d.deck_kept, "deckRan": ran, "notes": d.notes }),
                         Err(e) => json!({ "screen": "failed", "why": e }),
                     }));
+                });
+            }
+            "updates" => {
+                if let Err(e) = update::turn(&self.p, v["on"] == true) {
+                    return failed(e);
+                }
+            }
+            "look" => {
+                let (p, px) = (self.p.clone(), self.proxy.clone());
+                std::thread::spawn(move || {
+                    let _ = px.send_event(Msg::Show(match update::ask(&p) {
+                        Ok(v) => json!({ "newest": v }),
+                        Err(e) => json!({ "newest": null, "wrong": e }),
+                    }));
+                });
+            }
+            "fetch" => {
+                let px = self.proxy.clone();
+                std::thread::spawn(move || {
+                    let mut last = 0;
+                    let said = px.clone();
+                    let got = update::fetch(|n, all| {
+                        // A few hundred steps are enough for the bar.
+                        if n - last > all / 300 || n == all {
+                            last = n;
+                            let _ = said.send_event(Msg::Show(json!({ "got": n, "all": all })));
+                        }
+                    });
+                    let _ = px.send_event(match got {
+                        Ok(f) => Msg::Fetched(f),
+                        Err(e) => Msg::Show(json!({ "screen": "failed", "why": e })),
+                    });
                 });
             }
             "uninstall" if !self.busy => {
@@ -532,7 +627,11 @@ impl App {
         {
             return Some(json!({ "screen": "failed", "why": e }));
         }
-        let names = engine::running_names(&self.p.dir, which);
+        let mut names = engine::running_names(&self.p.dir, which);
+        if self.auto && names.iter().all(|n| n == "Launch Deck") {
+            engine::close_deck(&self.p.dir);
+            names = engine::running_names(&self.p.dir, which);
+        }
         (!names.is_empty()).then(|| json!({ "screen": "busy", "running": names, "then": v["do"] }))
     }
 }

@@ -35,6 +35,10 @@ pub struct Places {
     pub deck: PathBuf,
     pub key: String,
     pub run: String,
+    /// The switch for the daily look for a newer version, and its last answer.
+    pub updates: PathBuf,
+    /// The folder everything is kept in, for a try.
+    pub scratch: Option<PathBuf>,
 }
 
 impl Places {
@@ -51,6 +55,20 @@ impl Places {
             deck: home.unwrap_or_else(|| user.join(".launch-deck")),
             key,
             run: r"Software\Microsoft\Windows\CurrentVersion\Run".into(),
+            updates: win::local_app_data().join("home-tools").join("updates.json"),
+            scratch: None,
+        }
+    }
+
+    /// The places of the installed copy in `dir`. Those of a try are around that folder.
+    pub fn around(dir: &Path, usual: Places) -> Places {
+        let tried = dir
+            .parent()
+            .map(Places::scratch)
+            .filter(|s| win::read_text(&s.key, "InstallLocation").is_some());
+        Places {
+            dir: dir.into(),
+            ..tried.unwrap_or(usual)
         }
     }
 
@@ -68,6 +86,8 @@ impl Places {
             deck: root.join(".launch-deck"),
             run: format!(r"{base}\Run"),
             key: format!(r"{base}\Uninstall"),
+            updates: root.join("updates.json"),
+            scratch: Some(root.into()),
         }
     }
 }
@@ -277,10 +297,31 @@ fn running(dir: &Path, which: &[String]) -> Vec<(u32, String)> {
         match owner(&file.to_lowercase(), &tools).and_then(|o| tools.iter().find(|t| t.folder == o)) {
             Some(t) if which.contains(&t.folder) => out.push((pid, t.name.clone())),
             Some(_) => {}
+            None if file.eq_ignore_ascii_case(APP) => out.push((pid, WINDOWS.into())),
             None => out.push((pid, file)),
         }
     }
     out
+}
+
+/// What an open window of a tool's page is called: this program shows it.
+const WINDOWS: &str = "the open tool windows";
+
+/// Launch Deck runs from this folder.
+pub fn deck_runs(dir: &Path) -> bool {
+    let deck = dir.join(exe(LAUNCHER));
+    win::programs().iter().any(|(_, p)| same(p, &deck))
+}
+
+pub fn close_deck(dir: &Path) {
+    let deck = dir.join(exe(LAUNCHER));
+    for (pid, _) in win::programs().iter().filter(|(_, p)| same(p, &deck)) {
+        win::end(*pid);
+    }
+}
+
+fn same(a: &Path, b: &Path) -> bool {
+    a.file_name().map(|n| n.to_ascii_lowercase()) == b.file_name().map(|n| n.to_ascii_lowercase()) && full(a) == full(b)
 }
 
 /// What to call the running programs, each once.
@@ -807,13 +848,13 @@ pub fn uninstall(p: &Places, which: &[String]) -> Result<Removed, String> {
 }
 
 #[cfg(test)]
-mod tests {
+pub mod tests {
     use super::*;
     use std::io::Write;
 
-    struct Fx {
+    pub struct Fx {
         root: PathBuf,
-        p: Places,
+        pub p: Places,
         me: PathBuf,
     }
     impl Drop for Fx {
@@ -823,7 +864,7 @@ mod tests {
         }
     }
     impl Fx {
-        fn new(name: &str) -> Fx {
+        pub fn new(name: &str) -> Fx {
             let root = std::env::temp_dir().join(format!("home-tools-setup-{}-{name}", std::process::id()));
             let _ = fs::remove_dir_all(&root);
             fs::create_dir_all(&root).unwrap();
@@ -834,6 +875,9 @@ mod tests {
                 root,
                 me,
             }
+        }
+        pub fn installed(&self) {
+            self.install("one", &Choice::all()).unwrap();
         }
         fn install(&self, says: &str, c: &Choice) -> Result<Done, String> {
             install(&mut Pack::read(zip_of(says, None)).unwrap(), &self.me, &self.p, c, |_| {})

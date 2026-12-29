@@ -1,6 +1,6 @@
 //! One window for every tool that has a page: its own icon and taskbar button, a title bar in the page's color, and the size and place
 //! it had last time. A second start brings the open window to the front.
-use crate::{open, win};
+use crate::{engine, open, update, win};
 use serde::{Deserialize, Serialize};
 use std::path::PathBuf;
 use tao::dpi::{LogicalSize, PhysicalPosition, PhysicalSize};
@@ -21,6 +21,13 @@ enum Msg {
     Close,
     /// Another start asks this window for a page.
     Go,
+    /// A page of a tool is there.
+    Loaded,
+    /// There is a newer version of Home Tools.
+    Newer(String),
+    Update,
+    NotNow,
+    Never,
 }
 
 #[derive(Serialize, Deserialize, Clone, Copy)]
@@ -57,6 +64,31 @@ const SCRIPT: &str = r#"(() => {
   };
   document.readyState === "loading" ? addEventListener("DOMContentLoaded", start) : start();
 })();"#;
+
+/// Says at the bottom of a page that there is a newer version. In a tree of its own, so neither style reaches the other.
+const NEWER: &str = r#"((v) => {
+  if (window.top !== window || !document.body || document.getElementById("home-tools-update")) return;
+  const host = document.createElement("div"), root = host.attachShadow({ mode: "closed" });
+  host.id = "home-tools-update";
+  host.style.cssText = "all:initial;position:fixed;right:16px;bottom:16px;z-index:2147483647";
+  const box = document.createElement("div");
+  box.setAttribute("role", "status");
+  box.style.cssText = "display:flex;flex-wrap:wrap;align-items:center;gap:8px;max-width:calc(100vw - 32px);box-sizing:border-box;padding:10px 10px 10px 16px;border-radius:14px;background:#2a1217;border:1px solid #b06a7a;color:#f8eff0;font:600 14px system-ui,'Segoe UI',sans-serif;box-shadow:0 6px 24px rgba(0,0,0,.35)";
+  const text = document.createElement("span");
+  text.textContent = "Home Tools " + v + " is available";
+  text.style.marginRight = "6px";
+  box.append(text);
+  for (const [name, what] of [["Update", "update"], ["Not now", "not now"], ["Stop checking", "never"]]) {
+    const b = document.createElement("button");
+    b.type = "button";
+    b.textContent = name;
+    b.style.cssText = "font:inherit;min-height:34px;padding:0 14px;border-radius:10px;cursor:pointer;" + (what === "update" ? "background:#f96985;color:#24060f;border:1px solid #f96985" : "background:transparent;color:#f8eff0;border:1px solid #6b5157");
+    b.onclick = () => { host.remove(); window.ipc.postMessage(what); };
+    box.append(b);
+  }
+  root.append(box);
+  document.body.append(host);
+})"#;
 
 /// "color rgb(1, 2, 3)" as numbers.
 fn color(text: &str) -> Option<(u8, u8, u8)> {
@@ -190,6 +222,14 @@ pub fn run(s: Shown, job: impl FnOnce() -> Result<open::Opened, String> + Send +
         let _ = tx.send(done.clone());
         ready.send_event(Msg::Ready(done))
     });
+    // Looked up on the side: the page never waits for it.
+    let places = std::env::current_exe()
+        .ok()
+        .and_then(|me| me.parent().map(|d| engine::Places::around(d, engine::Places::real())));
+    let (newer, loaded) = (events.create_proxy(), events.create_proxy());
+    if let Some(p) = places.clone() {
+        std::thread::spawn(move || update::for_window(&p).map(|v| newer.send_event(Msg::Newer(v))));
+    }
     let port = own.clone();
     let from = folder.trim_end_matches("-more").to_string();
     let own_now = std::rc::Rc::new(std::cell::Cell::new(true));
@@ -209,10 +249,18 @@ pub fn run(s: Shown, job: impl FnOnce() -> Result<open::Opened, String> + Send +
                     None
                 }
                 "close" => Some(Msg::Close),
+                "update" => Some(Msg::Update),
+                "not now" => Some(Msg::NotNow),
+                "never" => Some(Msg::Never),
                 t => color(t).map(|(r, g, b)| Msg::Color(r, g, b)),
             };
             if let Some(m) = m {
                 let _ = said.send_event(m);
+            }
+        })
+        .with_on_page_load_handler(move |e, u| {
+            if matches!(e, wry::PageLoadEvent::Finished) && open::local(&u).is_some() {
+                let _ = loaded.send_event(Msg::Loaded);
             }
         })
         .with_document_title_changed_handler(move |t| {
@@ -257,6 +305,7 @@ pub fn run(s: Shown, job: impl FnOnce() -> Result<open::Opened, String> + Send +
     window.set_focus();
     let mut held = Some((page, web));
     let mut normal = last;
+    let (mut there, mut version) = (false, None::<String>);
     events.run(move |e, _, flow| {
         *flow = ControlFlow::Wait;
         match e {
@@ -271,6 +320,30 @@ pub fn run(s: Shown, job: impl FnOnce() -> Result<open::Opened, String> + Send +
                 window.set_visible(false);
                 win::say(&why, true);
                 *flow = ControlFlow::ExitWithCode(1);
+            }
+            Event::UserEvent(m @ (Msg::Loaded | Msg::Newer(_))) => {
+                match m {
+                    Msg::Newer(v) => version = Some(v),
+                    _ => there = true,
+                }
+                if let (true, Some(v), Some((page, _))) = (there, &version, &held) {
+                    let _ = page.evaluate_script(&format!("{NEWER}({})", serde_json::json!(v)));
+                }
+            }
+            Event::UserEvent(m @ (Msg::Update | Msg::NotNow | Msg::Never)) => {
+                if let (Some(v), Some(p)) = (version.take(), &places) {
+                    let done = match m {
+                        Msg::NotNow => update::not_now(p, &v),
+                        Msg::Never => update::turn(p, false),
+                        _ => std::env::current_exe()
+                            .and_then(|me| std::process::Command::new(me).args(["update", "--now"]).spawn())
+                            .map(|_| ())
+                            .map_err(|e| e.to_string()),
+                    };
+                    if let Err(e) = done {
+                        win::say(&e, true);
+                    }
+                }
             }
             Event::UserEvent(Msg::Title(t)) => window.set_title(&t),
             Event::UserEvent(Msg::Go) => {

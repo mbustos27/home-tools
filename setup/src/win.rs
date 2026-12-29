@@ -6,6 +6,12 @@ use windows::Win32::Graphics::Dwm::{
     DWMWA_BORDER_COLOR, DWMWA_CAPTION_COLOR, DWMWA_TEXT_COLOR, DWMWA_USE_IMMERSIVE_DARK_MODE, DWMWA_WINDOW_CORNER_PREFERENCE, DWMWCP_ROUND,
     DwmSetWindowAttribute,
 };
+use windows::Win32::Networking::WinHttp::{
+    WINHTTP_ACCESS_TYPE_AUTOMATIC_PROXY, WINHTTP_FLAG_SECURE, WINHTTP_OPEN_REQUEST_FLAGS, WINHTTP_QUERY_CONTENT_LENGTH,
+    WINHTTP_QUERY_FLAG_NUMBER, WINHTTP_QUERY_STATUS_CODE, WinHttpCloseHandle, WinHttpConnect, WinHttpOpen, WinHttpOpenRequest,
+    WinHttpQueryHeaders, WinHttpReadData, WinHttpReceiveResponse, WinHttpSendRequest, WinHttpSetTimeouts,
+};
+use windows::Win32::Security::Cryptography::{BCRYPT_SHA256_ALG_HANDLE, BCryptHash};
 use windows::Win32::System::Com::{
     CLSCTX_INPROC_SERVER, COINIT_APARTMENTTHREADED, CoCreateInstance, CoInitializeEx, CoTaskMemFree, IPersistFile,
 };
@@ -368,4 +374,87 @@ pub fn say(text: &str, wrong: bool) {
 
 pub fn ask(text: &str) -> bool {
     unsafe { MessageBoxW(None, &HSTRING::from(text), w!("Home Tools"), MB_YESNO | MB_ICONINFORMATION) == IDYES }
+}
+
+/// A handle of Windows' own web client.
+struct Net(*mut c_void);
+
+impl Net {
+    fn new(h: *mut c_void) -> Result<Net, String> {
+        if h.is_null() {
+            Err(offline(windows::core::Error::from_thread()))
+        } else {
+            Ok(Net(h))
+        }
+    }
+}
+
+impl Drop for Net {
+    fn drop(&mut self) {
+        let _ = unsafe { WinHttpCloseHandle(self.0) };
+    }
+}
+
+fn offline(e: windows::core::Error) -> String {
+    format!("GitHub did not answer (code {}). Is this computer online?", e.code().0 & 0xffff)
+}
+
+/// Gets a file over https, with the proxy Windows is set to and no cookies. Plain http only from this computer, for tests.
+/// `step` hears the bytes so far and in all (0: not known).
+pub fn download(url: &str, most: usize, mut step: impl FnMut(u64, u64)) -> Result<Vec<u8>, String> {
+    let bad = || format!("{url}: not an address to download from");
+    let (host, port, path, flags) = match (url.strip_prefix("https://"), crate::open::local(url)) {
+        (Some(rest), _) => {
+            let (host, path) = rest.split_once('/').ok_or_else(bad)?;
+            (host, 443, path, WINHTTP_FLAG_SECURE)
+        }
+        (None, Some((_, port))) => {
+            let path = url.splitn(4, '/').nth(3).unwrap_or("");
+            ("127.0.0.1", port, path, WINHTTP_OPEN_REQUEST_FLAGS(0))
+        }
+        _ => return Err(bad()),
+    };
+    unsafe {
+        let none = PCWSTR::null();
+        let session = Net::new(WinHttpOpen(w!("home-tools"), WINHTTP_ACCESS_TYPE_AUTOMATIC_PROXY, none, none, 0))?;
+        WinHttpSetTimeouts(session.0, 10_000, 10_000, 15_000, 30_000).map_err(offline)?;
+        let server = Net::new(WinHttpConnect(session.0, &HSTRING::from(host), port, 0))?;
+        let path = HSTRING::from(format!("/{path}"));
+        let ask = Net::new(WinHttpOpenRequest(server.0, w!("GET"), &path, none, none, std::ptr::null(), flags))?;
+        WinHttpSendRequest(ask.0, None, None, 0, 0, 0).map_err(offline)?;
+        WinHttpReceiveResponse(ask.0, std::ptr::null_mut()).map_err(offline)?;
+        let number = |what: u32| {
+            let (mut n, mut size) = (0u32, 4u32);
+            let at = Some((&raw mut n).cast());
+            WinHttpQueryHeaders(ask.0, what | WINHTTP_QUERY_FLAG_NUMBER, none, at, &mut size, std::ptr::null_mut()).map(|()| n)
+        };
+        let code = number(WINHTTP_QUERY_STATUS_CODE).map_err(offline)?;
+        if code != 200 {
+            return Err(format!("GitHub answered with code {code}. Try again later."));
+        }
+        let all = number(WINHTTP_QUERY_CONTENT_LENGTH).unwrap_or(0) as u64;
+        let (mut out, mut part) = (vec![], vec![0u8; 1 << 16]);
+        loop {
+            let mut n = 0;
+            WinHttpReadData(ask.0, part.as_mut_ptr().cast(), part.len() as u32, &mut n).map_err(offline)?;
+            if n == 0 {
+                return Ok(out);
+            }
+            out.extend(&part[..n as usize]);
+            if out.len() > most {
+                return Err("The download is larger than it should be, so it was stopped.".into());
+            }
+            step(out.len() as u64, all);
+        }
+    }
+}
+
+pub fn sha256(b: &[u8]) -> String {
+    let mut out = [0; 32];
+    let code = unsafe { BCryptHash(BCRYPT_SHA256_ALG_HANDLE, None, b, &mut out) };
+    // Without a checksum nothing matches it, and the download is refused.
+    if code.is_err() {
+        return String::new();
+    }
+    out.iter().map(|b| format!("{b:02x}")).collect()
 }

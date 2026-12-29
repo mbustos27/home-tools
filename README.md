@@ -21,7 +21,7 @@
 
 ## Why these
 
-- **Your data stays on your PC.** There is no account and no ads. A tool goes online only to look something up, such as a price or a player's rank, or for an extra you turn on yourself.
+- **Your data stays on your PC.** There is no account and no ads. A tool goes online only to look something up, such as a price or a player's rank, or for an extra you turn on yourself. Once a day, Home Tools also asks GitHub for its newest version. That request says nothing about you or your tools, and [you can turn it off](#install).
 - **Take only what you want.** Every tool has its own window and works without the others.
 - **Nothing is deleted or wiped by surprise.** You see what would happen first, and it waits for your yes.
 - **Open source.** All the code is on this page, and GitHub builds the downloads from it.
@@ -55,14 +55,19 @@
   <img alt="The installer: the start screen with its sets of tools, and the house lighting up tile by tile while they install" src="docs/images/setup-light.webp">
 </picture>
 
-It needs no administrator rights. A newer installer updates the tools and keeps your data and settings.
+It needs no administrator rights.
+
+**Updates:** when a new version is out, Launch Deck says so, or the window of a tool if you do not use Launch Deck. One click on **Update** downloads it, checks the file and installs it. Your data and settings stay as they are.
 
 <details>
-<summary>Removing it, checking the download, using it without installing</summary>
+<summary>Removing it, turning the update check off, using it without installing</summary>
 
 - **Remove it** in Windows Settings, under Installed apps: all the tools, or the ones you choose. What you saved in them stays on the PC.
 - **Coming from 0.6.2 or older?** Library, Museum Wing, Reddit Search and Broadcast are no longer part of the package, and an update removes
   them. What you saved in them stays on the PC. [Version 0.6.2](../../releases/tag/v0.6.2) still has them.
+- **Turn the daily check off:** clear **Look for a new version once a day** under **Choose tools** while installing. Later, type "update" in
+  Launch Deck, or choose **Stop checking** where a tool shows the new version. GitHub sees the request as it sees any visit to its site.
+- **Coming from 0.7.0 or older?** Those versions do not look for updates. Download the installer once more.
 - **Check the download:** each release lists checksums in `SHA256SUMS.txt`, and
   `gh attestation verify home-tools-setup.exe --repo mbustos27/home-tools` shows that GitHub built the file from this code.
 - **Without installing:** [download the zip](../../releases/latest), unpack it and run `.\home-tools.exe start` in that folder.
